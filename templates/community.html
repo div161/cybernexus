@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% block title %}Community reports — CyberNexus{% endblock %}
+{% block wide %}wide{% endblock %}
+{% block content %}
+  <h1>Community reports</h1>
+  <p>Two lists, kept apart on purpose. Only reports made by people raise the risk score for the next person. Findings from CyberNexus are shown separately, so the system can't count its own findings as evidence.</p>
+  <p><a class="button secondary" href="{{ url_for('review.review_page') }}">Back to review queue</a></p>
+
+  <h2>Reported by people</h2>
+  {% if people %}
+  <div class="table-wrap">
+    <table class="data">
+      <thead><tr><th>Website</th><th>Phone</th><th>UPI ID</th><th>Scam type</th><th>Date</th></tr></thead>
+      <tbody>
+        {% for r in people %}
+        <tr>
+          <td>{{ r.domain or '–' }}{% if r.demo %}<div class="small muted">Demo data</div>{% endif %}</td>
+          <td>{{ r.phone or '–' }}</td>
+          <td>{{ r.upi or '–' }}</td>
+          <td>{{ r.scam_type or '–' }}</td>
+          <td>{{ (r.created_at or '')[:10] }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p>No reports from people yet.</p>
+  {% endif %}
+
+  <h2>Flagged by CyberNexus, approved by a person</h2>
+  {% if flagged %}
+  <div class="table-wrap">
+    <table class="data">
+      <thead><tr><th>Website</th><th>Why</th><th>Score</th><th>Approved</th></tr></thead>
+      <tbody>
+        {% for f in flagged %}
+        <tr>
+          <td>{{ f.domain }}{% if f.demo %}<div class="small muted">Demo data</div>{% endif %}</td>
+          <td>{{ f.reason }}</td>
+          <td>{{ f.score }}</td>
+          <td>{{ (f.approved_at or '')[:10] }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p>Nothing yet. In the review queue, pick websites and press "Approve and add to community reports".</p>
+  {% endif %}
+{% endblock %}

@@ -1,0 +1,220 @@
+{% extends "base.html" %}
+{% block title %}Monitor — CyberNexus{% endblock %}
+{% block wide %}wide{% endblock %}
+{% block content %}
+  <h1>Watching for copycat websites</h1>
+  <p>We watch the public log of new security certificates for websites that copy brands people trust.</p>
+  <p class="muted">Scan now checks up to 8 brands, and up to 3 new names from each, so the page can finish. VirusTotal is asked about one live site at a time, with a 16 second gap. Sample domains are never looked up.</p>
+
+  {% if notice %}
+  <p class="banner">{{ notice }}</p>
+  {% endif %}
+  {% if form_error %}
+  <p class="error">{{ form_error }}</p>
+  {% endif %}
+
+  <p class="small muted">Last scanned: {{ last_scan }}</p>
+
+  <div class="actions">
+    <form method="post" action="{{ url_for('monitor_scan') }}">
+      <button type="submit">Scan now</button>
+    </form>
+    <form method="post" action="{{ url_for('monitor_sample') }}">
+      <button type="submit" class="secondary">Use sample data</button>
+    </form>
+  </div>
+
+  <h2>Choose brands to scan</h2>
+  <p class="muted">Tick a whole group, or single brands. Scanning is slow, so each press scans up to {{ scan_limit }} brands. Anything left over stays ticked for the next press.</p>
+  <input type="search" id="brand-search" placeholder="Search brands" aria-label="Search brands">
+  <form method="post" action="{{ url_for('monitor_scan_selected') }}" id="picker-form">
+    {% for group in picker %}
+    <fieldset class="brand-group">
+      <legend><label><input type="checkbox" class="group-box"> {{ group.name }}</label></legend>
+      {% for b in group.brands %}
+      <label class="brand-item" data-name="{{ b.brand }}">
+        <input type="checkbox" name="brands" value="{{ b.brand }}" {% if b.brand in remaining %}checked{% endif %}>
+        {{ b.brand }}{% if b.official %} <span class="small muted">official site: {{ b.official }}</span>{% endif %}
+      </label>
+      {% endfor %}
+    </fieldset>
+    {% endfor %}
+    <div class="actions">
+      <button type="submit" id="scan-ticked">Scan ticked brands</button>
+    </div>
+  </form>
+
+  <h3>Add a brand that isn't listed</h3>
+  <form method="post" action="{{ url_for('monitor_brand_add') }}" class="inline-form">
+    <label class="muted" for="new-brand">Brand name</label>
+    <input id="new-brand" name="brand" type="text" maxlength="30" autocomplete="off">
+    <label class="muted" for="new-official">Official website (recommended)</label>
+    <input id="new-official" name="official" type="text" maxlength="80" placeholder="examplebank.com" autocomplete="off">
+    <button type="submit">Add brand</button>
+  </form>
+  <p class="small muted">With the official website, real pages of that brand are not flagged as fake.</p>
+
+  <details>
+    <summary>Manage the full watchlist</summary>
+
+  <h2>Brands we watch</h2>
+  {% if brands %}
+  <ul class="brand-list">
+    {% for brand in brands %}
+    <li>
+      <span>{{ brand }}</span>
+      <form method="post" action="{{ url_for('monitor_watchlist') }}" class="inline-form">
+        <input type="hidden" name="action" value="remove">
+        <input type="hidden" name="brand" value="{{ brand }}">
+        <button type="submit" class="linkish">Remove</button>
+      </form>
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <p>The watchlist is empty. Add a brand, then scan.</p>
+  {% endif %}
+
+  <form method="post" action="{{ url_for('monitor_watchlist') }}" class="inline-form">
+    <label class="muted" for="brand">Add a brand</label>
+    <input id="brand" name="brand" type="text" maxlength="30" autocomplete="off">
+    <button type="submit">Add</button>
+  </form>
+  </details>
+  <h2>Websites we found</h2>
+  <nav class="tabs" aria-label="Which websites to show">
+    <a href="{{ url_for('monitor', view='review') }}" {% if view == 'review' %}class="current"{% endif %}>Needs review ({{ counts.review }})</a>
+    <a href="{{ url_for('monitor', view='all') }}" {% if view == 'all' %}class="current"{% endif %}>All found ({{ counts.all }})</a>
+  </nav>
+  <p class="small muted">The monitor scores every new website name it finds. "All found" lists all of them. "Needs review" holds the ones scoring 30 or more that nobody has decided on yet.</p>
+  <form method="post" action="{{ url_for('monitor_demo_toggle') }}" class="inline-form">
+    <input type="hidden" name="view" value="{{ view }}">
+    <button type="submit" class="secondary">{% if hide_demo %}Show demo data{% else %}Hide demo data{% endif %}</button>
+    <span class="small muted">{% if hide_demo %}Demo rows are hidden. Only real scan results are shown.{% else %}Demo rows are shown and labelled "Demo data".{% endif %}</span>
+  </form>
+  {% if view == 'all' %}
+    {% if found %}
+    <div class="table-wrap">
+      <table class="data">
+        <thead><tr><th>Domain</th><th>Brand copied</th><th>Registered</th><th>Score</th><th>Level</th><th>Top reason</th><th>Status</th></tr></thead>
+        <tbody>
+          {% for r in found %}
+          <tr>
+            <td>{{ r.domain }}{% if r.sample %}<div class="small muted">Demo data</div>{% endif %}</td>
+            <td>{{ r.brand_label }}</td>
+            <td>{{ r.registered_label }}</td>
+            <td>{% if r.score is none %}-{% else %}{{ r.score }}{% endif %}</td>
+            <td>{% if r.score is none %}Not scored{% elif r.score >= 60 %}Dangerous{% elif r.score >= 30 %}Suspicious{% else %}Low risk{% endif %}</td>
+            <td>{{ r.top_reason }}</td>
+            <td>{% if r.flagged %}{{ r.status | capitalize }}{% else %}Not flagged{% endif %}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <p>Nothing found yet. Press Scan now, or use the sample data. Websites found before this update appear after the next scan.</p>
+    {% endif %}
+  {% else %}
+  <form id="review-form" method="post" action="{{ url_for('review.review_run') }}"></form>
+  <p class="small muted">Tick websites below, then ask the agent to review them. The agent only recommends. You approve on the next page.</p>
+  <div class="actions">
+    <button type="submit" form="review-form">Ask the agent to review ticked websites</button>
+    <a class="button secondary" href="{{ url_for('review.review_page') }}">Open review queue</a>
+  </div>
+  {% if rows %}
+  <div class="table-wrap">
+    <table class="data">
+      <thead>
+        <tr>
+          <th>Pick</th>
+          <th>Domain</th>
+          <th>Brand copied</th>
+          <th>Registered</th>
+          <th>Score</th>
+          <th>Top reason</th>
+          <th>Status</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for row in rows %}
+        <tr>
+          <td><input type="checkbox" name="domains" value="{{ row.domain }}" form="review-form" aria-label="Select {{ row.domain }}"></td>
+          <td>
+            {{ row.domain }}
+            {% if row.sample %}<div class="small muted">Demo data</div>{% endif %}
+          </td>
+          <td>{{ row.brand_label }}</td>
+          <td>{{ row.registered_label }}</td>
+          <td>{{ row.score }}</td>
+          <td>{{ row.top_reason }}</td>
+          <td>
+            <form method="post" action="{{ url_for('monitor_status') }}" class="status-form">
+              <input type="hidden" name="domain" value="{{ row.domain }}">
+              <select name="status" aria-label="Status for {{ row.domain }}">
+                <option value="new" {% if row.status == 'new' %}selected{% endif %}>New</option>
+                <option value="reviewed" {% if row.status == 'reviewed' %}selected{% endif %}>Reviewed</option>
+                <option value="ignored" {% if row.status == 'ignored' %}selected{% endif %}>Ignored</option>
+              </select>
+              <button type="submit" class="secondary">Update</button>
+            </form>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  {% if counts.all %}
+  <p>Nothing is waiting for review. Everything found has been reviewed or ignored. Open "All found" to see it.</p>
+  {% else %}
+  <p>Nothing flagged yet. Press Scan now, or load the sample data.</p>
+  {% endif %}
+  {% endif %}
+  {% endif %}
+  <script>
+    var rf = document.getElementById("review-form");
+    if (rf) {
+      rf.addEventListener("submit", function () {
+        var btns = document.querySelectorAll('button[form="review-form"]');
+        for (var i = 0; i < btns.length; i++) {
+          btns[i].disabled = true;
+          btns[i].textContent = "The agent is checking. This can take a minute...";
+        }
+      });
+    }
+  </script>
+  <script>
+    var search = document.getElementById("brand-search");
+    var items = document.querySelectorAll(".brand-item");
+    var groups = document.querySelectorAll(".brand-group");
+    if (search) {
+      search.addEventListener("input", function () {
+        var q = search.value.trim().toLowerCase();
+        for (var i = 0; i < items.length; i++) {
+          var name = items[i].getAttribute("data-name");
+          items[i].style.display = (q === "" || name.indexOf(q) !== -1) ? "" : "none";
+        }
+        for (var g = 0; g < groups.length; g++) {
+          var visible = groups[g].querySelectorAll('.brand-item:not([style*="none"])').length;
+          groups[g].style.display = visible ? "" : "none";
+        }
+      });
+    }
+    var boxes = document.querySelectorAll(".group-box");
+    for (var b = 0; b < boxes.length; b++) {
+      boxes[b].addEventListener("change", function () {
+        var inner = this.closest("fieldset").querySelectorAll('.brand-item:not([style*="none"]) input');
+        for (var k = 0; k < inner.length; k++) { inner[k].checked = this.checked; }
+      });
+    }
+    var pf = document.getElementById("picker-form");
+    if (pf) {
+      pf.addEventListener("submit", function () {
+        var btn = document.getElementById("scan-ticked");
+        btn.disabled = true;
+        btn.textContent = "Scanning. This can take a minute...";
+      });
+    }
+  </script>
+{% endblock %}

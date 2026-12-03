@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% block title %}Campaigns — CyberNexus{% endblock %}
+{% block wide %}wide{% endblock %}
+{% block content %}
+  <h1>Campaigns</h1>
+  <p>One fake site is easy to miss. A group that shares a server, a registrar, or a phone number is the same operation, and it is worth warning people about the whole group.</p>
+
+  {% if demo_included %}
+  <p class="demo-flag">Demo data included</p>
+  {% endif %}
+
+  {% if cards %}
+    {% for card in cards %}
+    <article class="panel campaign">
+      <h2>{{ card.title }}</h2>
+      {% if card.sample %}
+      <p class="small muted">Demo data</p>
+      {% endif %}
+      <p>{{ card.size }} websites.</p>
+      {% for line in card.lines %}
+      <p>{{ line }}</p>
+      {% endfor %}
+      <p>First seen {{ card.first_seen }}. Last seen {{ card.last_seen }}. Community reports: {{ card.report_count }}.</p>
+      <ul class="domain-list">
+        {% for member in card.members %}
+        <li>{{ member.domain }}{% if member.brand_label %} — {{ member.brand_label }}{% endif %} — risk {{ member.score }}{% if member.sample %} (demo data){% endif %}</li>
+        {% endfor %}
+      </ul>
+      <form method="post" class="inline-form">
+        <input type="hidden" name="domains" value="{{ card.members | map(attribute='domain') | join(',') }}">
+        <button type="submit" formaction="{{ url_for('campaign_ai.investigate') }}" class="secondary">Investigate this campaign</button>
+        <button type="submit" formaction="{{ url_for('campaign_ai.report_pack_page') }}" class="secondary">Prepare report</button>
+      </form>  
+    </article>
+    {% endfor %}
+    {% if alone > 0 %}
+    <p class="muted">{{ alone }} flagged websites did not match another site, so they are not shown as a campaign.</p>
+    {% endif %}
+  {% else %}
+  <p>No campaigns yet. Flagged websites get grouped here when they share a server, a registrar, or a phone number. Press Scan now on the Monitor page, or load the sample data.</p>
+  {% endif %}
+{% endblock %}

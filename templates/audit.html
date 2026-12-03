@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% block title %}Audit log — CyberNexus{% endblock %}
+{% block wide %}wide{% endblock %}
+{% block content %}
+  <h1>Audit log</h1>
+  <p>Every agent review and every human decision is recorded here, so anyone can see who did what and when. Times are in UTC.</p>
+  <p><a class="button secondary" href="{{ url_for('review.review_page') }}">Back to review queue</a></p>
+
+  {% set names = {
+    'agent_review': 'Agent reviewed websites',
+    'approved': 'Person approved',
+    'rejected': 'Person rejected',
+    'removed': 'Removed from blocklist',
+    'campaign_investigated': 'Campaign investigated',
+    'report_pack': 'Report pack prepared'
+  } %}
+
+  {% if counts %}
+  <p class="muted">
+    {% for key, n in counts.items() %}{{ names.get(key, key) }}: {{ n }}{% if not loop.last %} · {% endif %}{% endfor %}
+  </p>
+  {% endif %}
+
+  {% if rows %}
+  <div class="table-wrap">
+    <table class="data">
+      <thead><tr><th>When (UTC)</th><th>What happened</th><th>Details</th></tr></thead>
+      <tbody>
+        {% for r in rows %}
+        <tr>
+          <td>{{ r.at[:19] | replace('T', ' ') }}</td>
+          <td>{{ names.get(r.action, r.action) }}</td>
+          <td>{{ r.detail }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p>Nothing recorded yet. Ask the agent to review a website, then approve or reject something.</p>
+  {% endif %}
+{% endblock %}

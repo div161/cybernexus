@@ -1,0 +1,7 @@
+Caught scams: 28
+Missed scams: 2
+False alarms: 0
+
+Misses:
+- Earn Rs 5,000 daily from home. Join our Telegram group and pay Rs 500 registration: http://t.me/earnfast_india_job
+- Dear consumer, your meter reading is pending. Install the app to avoid penalty: https://bit.ly/bescom-app-apk

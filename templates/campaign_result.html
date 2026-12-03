@@ -1,0 +1,76 @@
+{% extends "base.html" %}
+{% block title %}{{ title }} — CyberNexus{% endblock %}
+{% block content %}
+  <h1>{{ title }}</h1>
+  <p><a class="button secondary" href="{{ url_for('campaigns') }}">Back to campaigns</a></p>
+
+  {% if not out.ok %}
+  <p class="error">{{ out.error }}</p>
+  {% else %}
+    {% if out.demo %}
+    <p class="demo-flag">Demo data: these are sample websites. Nothing here is a real finding.</p>
+    {% endif %}
+
+    <h2>Facts worked out by our code</h2>
+    <ul>
+      {% for line in out.fact_lines %}<li>{{ line }}</li>{% endfor %}
+    </ul>
+
+    {% if kind == 'investigate' %}
+      <h2>The analyst's write-up</h2>
+      <p class="muted small">An AI assistant wrote this from the facts above. It can make mistakes, so check it against the facts.</p>
+      <div class="agent-answer">{{ out.text }}</div>
+      {% if out.trace %}
+      <h3>Checks it ran</h3>
+      <ol class="steps">
+        {% for step in out.trace %}
+        <li><strong>{{ step.tool }}</strong> <span class="muted small">{{ step.input | tojson }}</span></li>
+        {% endfor %}
+      </ol>
+      {% else %}
+      <p class="muted small">It needed no extra checks.</p>
+      {% endif %}
+    {% else %}
+      <h2>Draft reports</h2>
+      <p>These are drafts. Read them, edit them, and send them yourself. Nothing was sent. For the current ways to report, see cert-in.org.in and cybercrime.gov.in. A registrar's abuse contact is in the domain's registration record.</p>
+      {% if not out.demo %}
+      <h3>Before you copy anything</h3>
+      <ul>
+        <li><label><input type="checkbox" class="gate"> I compared each website with the brand's real website and it is not the real one.</label></li>
+        <li><label><input type="checkbox" class="gate"> I saved evidence: screenshots, the original message and the dates.</label></li>
+        <li><label><input type="checkbox" class="gate"> I checked every fact in the draft against the facts listed above.</label></li>
+        <li><label><input type="checkbox" class="gate"> I replaced [YOUR NAME] and [YOUR CONTACT].</label></li>
+        <li><label><input type="checkbox" class="gate"> I understand that I am sending this myself, and CyberNexus is not sending it.</label></li>
+      </ul>
+      {% endif %}
+      {% for d in out.drafts %}
+      <h3>{{ d.title }}</h3>
+      <div class="agent-answer" id="draft{{ loop.index }}">{{ d.text }}</div>
+      {% if not out.demo %}
+      <button type="button" class="secondary copy" data-target="draft{{ loop.index }}" disabled>Copy</button>
+      {% endif %}
+      {% endfor %}
+    {% endif %}
+
+    <p class="muted small">Model: {{ out.model }}{% if out.cached %} (saved answer){% endif %}</p>
+  {% endif %}
+
+  <script>
+    var gates = document.querySelectorAll(".gate");
+    function updateGate() {
+      var all = true;
+      for (var g = 0; g < gates.length; g++) { if (!gates[g].checked) { all = false; } }
+      var buttons = document.querySelectorAll(".copy");
+      for (var b = 0; b < buttons.length; b++) { buttons[b].disabled = !all; }
+    }
+    for (var g = 0; g < gates.length; g++) { gates[g].addEventListener("change", updateGate); }
+    var copyButtons = document.querySelectorAll(".copy");
+    for (var i = 0; i < copyButtons.length; i++) {
+      copyButtons[i].addEventListener("click", function () {
+        var box = document.getElementById(this.getAttribute("data-target"));
+        navigator.clipboard.writeText(box.innerText);
+        this.textContent = "Copied";
+      });
+    }
+  </script>
+{% endblock %}

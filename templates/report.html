@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% block title %}Report a scam — CyberNexus{% endblock %}
+{% block content %}
+  <h1>Report a scam</h1>
+  <p>We only keep the link, number, and UPI ID, not your personal details. The next person who pastes the same one will be warned.</p>
+
+  {% if thanks %}
+  <div class="panel">
+    <p>Thanks. The next person who gets this link or number will be warned.</p>
+    {% for line in thanks %}
+    <p>{{ line }}</p>
+    {% endfor %}
+  </div>
+  {% endif %}
+  {% if error %}
+  <p class="error">{{ error }}</p>
+  {% endif %}
+
+  <form method="post" action="{{ url_for('report') }}">
+    <label for="message">Pasted message (optional)</label>
+    <textarea id="message" name="message" placeholder="Paste the message if you still have it">{{ form.message }}</textarea>
+
+    <label for="link">Link</label>
+    <input id="link" name="link" type="text" value="{{ form.link }}">
+
+    <label for="phone">Phone number</label>
+    <input id="phone" name="phone" type="text" value="{{ form.phone }}" inputmode="tel">
+
+    <label for="upi">UPI ID</label>
+    <input id="upi" name="upi" type="text" value="{{ form.upi }}">
+
+    <label for="scam_type">Scam type</label>
+    <select id="scam_type" name="scam_type">
+      {% for kind in scam_types %}
+      <option value="{{ kind }}" {% if form.scam_type == kind %}selected{% endif %}>{{ kind[:1]|upper }}{{ kind[1:] }}</option>
+      {% endfor %}
+    </select>
+
+    <label for="note">Anything else (optional)</label>
+    <textarea id="note" name="note" placeholder="A detail that might help. This note is not saved.">{{ form.note }}</textarea>
+    <p class="small muted">If the note contains a link, number, or UPI ID, we keep that indicator. We do not keep the note itself, and we do not keep names.</p>
+
+    <div class="actions">
+      <button type="submit">Save this report</button>
+    </div>
+  </form>
+{% endblock %}

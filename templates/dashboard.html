@@ -1,0 +1,81 @@
+{% extends "base.html" %}
+{% block title %}Dashboard — CyberNexus{% endblock %}
+{% block wide %}wide{% endblock %}
+{% block content %}
+  <h1>This week</h1>
+  <p>{{ sentence }}</p>
+
+  {% if demo_included %}
+  <p class="demo-flag">Demo data included</p>
+  {% endif %}
+
+  <div class="actions">
+    <form method="post" action="{{ url_for('dashboard_demo') }}">
+      <button type="submit">Load demo data</button>
+    </form>
+    <form method="post" action="{{ url_for('dashboard_clear_demo') }}">
+      <button type="submit" class="secondary">Clear demo data</button>
+    </form>
+  </div>
+  <p class="small muted">Load demo data adds 12 sample reports, and the sample websites they mention if those sites are not here yet. Clear demo data removes those reports. A scan of the sample file is left in place.</p>
+
+  <h2>What kind of scam</h2>
+  {% if chart_empty %}
+  <p>No reports or flagged sites yet, so there is nothing to count.</p>
+  {% else %}
+  <div class="panel">
+    {% for bar in bars %}
+    <div class="bar-row">
+      <div>{{ bar.label }}</div>
+      <div class="bar-track">
+        <div class="bar" style="width: {{ bar.width }}%;"></div>
+      </div>
+      <div class="bar-count">{{ bar.count }}</div>
+    </div>
+    {% endfor %}
+  </div>
+  <p class="small muted">Each flagged website is counted once. A report with no website is counted too.</p>
+  {% endif %}
+
+  <h2>Latest flagged websites</h2>
+  {% if latest %}
+  <div class="table-wrap">
+    <table class="data">
+      <thead>
+        <tr>
+          <th>Domain</th>
+          <th>Brand copied</th>
+          <th>Score</th>
+          <th>Reason</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for row in latest %}
+        <tr>
+          <td>
+            {{ row.domain }}
+            {% if row.sample %}<div class="small muted">Demo data</div>{% endif %}
+          </td>
+          <td>{{ row.brand_label }}</td>
+          <td>{{ row.score }}</td>
+          <td>{{ row.top_reason }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p>Nothing flagged yet. Press Scan now on the Monitor page, or load the sample data.</p>
+  {% endif %}
+
+  <h2>Latest alerts</h2>
+  <div class="panel">
+    <p class="small muted">Sample summaries of CERT-In style advisories. These are short examples for the demo, not live notices.</p>
+    <ol class="plain-list">
+      {% for item in advisories %}
+      <li>{{ item }}</li>
+      {% endfor %}
+    </ol>
+    <p><a href="https://www.cert-in.org.in">CERT-In</a></p>
+  </div>
+{% endblock %}

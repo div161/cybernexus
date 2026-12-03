@@ -1,0 +1,114 @@
+{% extends "base.html" %}
+{% block title %}Look up a number or UPI ID — CyberNexus{% endblock %}
+{% block content %}
+  <h1>Look up a phone number or UPI ID</h1>
+  <p>Did someone call you, or send a payment request? Check what we know. We show only counts and scam types, never names or messages.</p>
+
+  <form method="post" action="{{ url_for('lookup.lookup_page') }}">
+    <label for="query">Phone number or UPI ID</label>
+    <input id="query" name="query" type="text" maxlength="60" value="{{ query }}" autocomplete="off" placeholder="9876543210 or name@upi">
+    <div class="actions"><button type="submit">Look up</button></div>
+  </form>
+  <p class="small"><a href="{{ url_for('lookup.verified_page') }}">See our verified official contacts</a></p>
+
+  {% if error %}<p class="error">{{ error }}</p>{% endif %}
+
+  {% if value %}
+  {% if official %}
+  <section class="panel">
+    <h2>Listed as an official number</h2>
+    <p>{{ official.name }}. Our team copied this number from the organisation's own website on {{ official.checked_on }}.</p>
+    <p><a href="{{ official.source_url }}">Open that official page</a> and confirm the number before you trust it. Organisations change their numbers.</p>
+  </section>
+  {% endif %}
+
+  <section class="panel {% if level != 'none' %}verdict verdict-{{ level }}{% endif %}">
+    <h2>
+      {% if real_count == 0 %}No reports from people yet.
+      {% elif real_count == 1 %}Reported once.
+      {% elif real_count < 4 %}Reported {{ real_count }} times.
+      {% else %}Reported {{ real_count }} times. Be very careful.{% endif %}
+    </h2>
+    {% if real_count == 0 %}
+    <p>That does not mean it is safe. It only means nobody has reported it here yet.</p>
+    {% endif %}
+    {% if demo_count %}
+    <p class="demo-flag">{{ demo_count }} demo report(s) also match. They are sample data and are not counted.</p>
+    {% endif %}
+    {% if rows %}
+    <h3>What people reported</h3>
+    <ul>
+      {% for r in rows[:10] %}
+      <li>{{ r.scam_type or 'Scam type not given' }}, {{ (r.created_at or '')[:10] }}{% if r.demo %} (demo data){% endif %}</li>
+      {% endfor %}
+    </ul>
+    {% endif %}
+    <h3>What to do</h3>
+    <ol class="steps">
+      <li>Do not send money, and never share an OTP or UPI PIN.</li>
+      <li>A collect request takes money out of your account. You never need to approve one to receive money.</li>
+      <li>If you already paid, call your bank at once, then report at 1930 or cybercrime.gov.in.</li>
+    </ol>
+    <p>
+      <a class="button secondary" href="{{ url_for('report', phone=(value if kind == 'phone' else ''), upi=(value if kind == 'upi' else '')) }}">Report this {{ 'number' if kind == 'phone' else 'UPI ID' }}</a>
+    </p>
+  </section>
+
+  <div id="investigation" class="investigation" data-value="{{ value }}">
+    <h2>Ask the investigator</h2>
+    <p class="muted small">An AI assistant checks our reports and verified contacts, looks at the pattern of the number or UPI ID, and explains how to run the official government check.</p>
+    <p id="inv-status" class="muted small"></p>
+    <button type="button" id="inv-button" class="secondary">Ask the investigator</button>
+    <div id="inv-answer" class="agent-answer" hidden></div>
+    <h3>Investigation steps</h3>
+    <ol id="inv-steps" class="steps"></ol>
+    <p id="inv-model" class="muted small"></p>
+  </div>
+
+  <script>
+    (function () {
+      var box = document.getElementById("investigation");
+      var button = document.getElementById("inv-button");
+      var status = document.getElementById("inv-status");
+      var answer = document.getElementById("inv-answer");
+      var steps = document.getElementById("inv-steps");
+      var model = document.getElementById("inv-model");
+      var running = false;
+      button.addEventListener("click", function () {
+        if (running) { return; }
+        running = true;
+        button.hidden = true;
+        status.textContent = "The investigator is checking. This can take up to a minute.";
+        var body = new URLSearchParams();
+        body.append("value", box.getAttribute("data-value"));
+        fetch("{{ url_for('lookup.lookup_investigate') }}", { method: "POST", body: body })
+          .then(function (r) { return r.json(); })
+          .then(function (out) {
+            running = false;
+            if (!out.ok) {
+              status.textContent = "The AI investigator isn't available right now. The result above still stands. " + (out.error || "");
+              button.hidden = false;
+              return;
+            }
+            status.textContent = "An AI assistant checked this using our tools. It can make mistakes, and it cannot see the government database.";
+            answer.textContent = out.answer;
+            answer.hidden = false;
+            steps.innerHTML = "";
+            var trace = out.trace || [];
+            for (var i = 0; i < trace.length; i++) {
+              var li = document.createElement("li");
+              li.textContent = trace[i].tool + " " + JSON.stringify(trace[i].input) + " -> " + JSON.stringify(trace[i].output);
+              steps.appendChild(li);
+            }
+            model.textContent = "Model: " + out.model + (out.cached ? " (saved answer)" : "");
+          })
+          .catch(function () {
+            running = false;
+            status.textContent = "Could not reach the investigator.";
+            button.hidden = false;
+          });
+      });
+    })();
+  </script>
+  {% endif %}
+{% endblock %}

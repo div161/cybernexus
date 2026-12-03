@@ -1,0 +1,106 @@
+{% extends "base.html" %}
+{% block title %}Review queue — CyberNexus{% endblock %}
+{% block wide %}wide{% endblock %}
+{% block content %}
+  <h1>Review queue</h1>
+  <p>The agent looks at flagged websites and recommends what to do. It only recommends. Nothing is blocked until you approve it here.</p>
+  {% if notice %}<p class="banner">{{ notice }}</p>{% endif %}
+  <p><a class="button secondary" href="{{ url_for('monitor') }}">Back to Monitor</a></p>
+  <p><a href="{{ url_for('review.audit_page') }}">Open the audit log</a></p>
+  <p><a href="{{ url_for('review.community_page') }}">Open community reports</a></p>
+
+  <h2>Waiting for your decision</h2>
+  {% if pending %}
+  <form method="post" action="{{ url_for('review.review_decide') }}">
+    <div class="table-wrap">
+      <table class="data">
+        <thead>
+          <tr><th>Pick</th><th>Website</th><th>Agent recommends</th><th>Why</th><th>Checks</th></tr>
+        </thead>
+        <tbody>
+          {% for item in pending %}
+          <tr>
+            <td><input type="checkbox" name="ids" value="{{ item.id }}" class="pick" aria-label="Select {{ item.domain }}"></td>
+            <td>{{ item.domain }}{% if item.demo %}<div class="small muted">Demo data</div>{% endif %}<div class="small muted">Score {{ item.score }}</div></td>
+            <td>{{ item.recommendation }}<div class="small muted">{{ item.confidence }} confidence</div></td>
+            <td>{{ item.reason }}</td>
+            <td>
+              {% if item.trace %}
+              <details>
+                <summary>{{ item.trace | length }} checks</summary>
+                <ol class="small">
+                  {% for step in item.trace %}<li><strong>{{ step.tool }}</strong> {{ step.input | tojson }}</li>{% endfor %}
+                </ol>
+              </details>
+              {% else %}
+              <span class="small muted">Used the evidence we already had</span>
+              {% endif %}
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <div class="actions">
+      <button type="button" class="secondary" id="select-all">Select all</button>
+      <button type="submit" name="decision" value="approve">Approve selected</button>
+      <button type="submit" name="decision" value="approve_report">Approve and add to community reports</button>
+      <button type="submit" name="decision" value="reject" class="secondary">Reject selected</button>
+    </div>
+  </form>
+  {% else %}
+  <p>Nothing waiting. On the Monitor page, tick some flagged websites and ask the agent to review them.</p>
+  {% endif %}
+
+  <h2>Approved blocklist</h2>
+  {% if blocklist %}
+  <div class="table-wrap">
+    <table class="data">
+      <thead><tr><th>Website</th><th>Why</th><th>Score</th><th>Approved</th><th></th></tr></thead>
+      <tbody>
+        {% for b in blocklist %}
+        <tr>
+          <td>{{ b.domain }}{% if b.source == 'demo' %}<div class="small muted">Demo data</div>{% endif %}</td>
+          <td>{{ b.reason }}</td>
+          <td>{{ b.score }}</td>
+          <td>{{ b.approved_at }}</td>
+          <td>
+            <form method="post" action="{{ url_for('review.blocklist_remove') }}">
+              <input type="hidden" name="domain" value="{{ b.domain }}">
+              <button type="submit" class="secondary">Remove</button>
+            </form>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p>Nothing approved yet.</p>
+  {% endif %}
+  <p>
+    <a href="{{ url_for('review.blocklist_file') }}">Open blocklist.txt</a>
+    &nbsp;·&nbsp;
+    <a href="{{ url_for('review.blocklist_file', include_demo=1) }}">Open it with demo entries</a>
+  </p>
+  <p class="small muted">Demo entries are sample data. They stay out of the real file unless you ask for them.</p>
+
+  {% if decided %}
+  <h2>Recent decisions</h2>
+  <ul>
+    {% for d in decided %}
+    <li>{{ d.domain }}: {{ d.recommendation }}, {{ d.status }}</li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+
+  <script>
+    var all = document.getElementById("select-all");
+    if (all) {
+      all.addEventListener("click", function () {
+        var boxes = document.querySelectorAll(".pick");
+        for (var i = 0; i < boxes.length; i++) { boxes[i].checked = true; }
+      });
+    }
+  </script>
+{% endblock %}

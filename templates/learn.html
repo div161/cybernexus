@@ -1,0 +1,106 @@
+{% extends "base.html" %}
+{% block title %}Learn — CyberNexus{% endblock %}
+{% block content %}
+  <article class="learn">
+    <h1>How CyberNexus works</h1>
+    <p class="lede">A plain checker for suspicious messages. It is meant for a person who got a text, not for a security team.</p>
+
+    <h2>What CyberNexus does</h2>
+    <ol class="plain-list">
+      <li>Watch. We read the public log of new website certificates and keep names that copy a brand people trust.</li>
+      <li>Check. You paste a message. We pull out the link, the phone number, and the UPI ID.</li>
+      <li>Score. Each warning sign adds points. You can read every reason.</li>
+      <li>Warn. A high score tells you to stop, and the next person who reports the same link raises the score for everyone after them.</li>
+    </ol>
+
+    <h2>How to use this site</h2>
+    <h3>Check</h3>
+    <p>Paste the message or the link. Press Check this. The examples fill the box. They do not send it until you press the button.</p>
+    <h3>Monitor</h3>
+    <p>This is the list of brands we watch, and the websites that scored 30 or more. Scan now asks the live certificate log. If that log is slow, use the sample data.</p>
+    <h3>Dashboard</h3>
+    <p>One sentence about this week, a simple count of scam types, the latest sites, and five sample advisories.</p>
+    <h3>Campaigns</h3>
+    <p>Websites that share a server, a registrar, or a phone number are shown as one group.</p>
+    <h3>Report a scam</h3>
+    <p>Save a link, a number, or a UPI ID. We do not keep your name or the full message.</p>
+    <h3>Learn</h3>
+    <p>You are here. This page is the explanation we would give in a viva.</p>
+
+    <h2>How to read a result</h2>
+    <p>Green means we did not find warning signs. The border is green and the sentence says we didn't find warning signs. The score is under 30.</p>
+    <p>Amber means be careful. The score is from 30 to 59. Do not click yet. Check the official app.</p>
+    <p>Red means this looks like a scam. The score is 60 or more.</p>
+    <p>We always show the reasons, with the points beside them. A number on its own is not an explanation. If a lookup failed, that row says "couldn't check". It is not treated as a clean bill of health.</p>
+
+    <h2>Six signs of a scam message</h2>
+    <ol class="plain-list">
+      <li>A threat that something bad happens tonight, today, or within 24 hours.</li>
+      <li>A link whose name copies a bank, a bill desk, or the post office.</li>
+      <li>A request for an OTP, PIN, CVV, password, or KYC.</li>
+      <li>A refund, prize, or cashback you were not expecting.</li>
+      <li>A short link, or a link that starts with http:// instead of https://.</li>
+      <li>A small fee to "release" a parcel or a refund.</li>
+    </ol>
+
+    <h2>Words explained</h2>
+    <dl class="glossary">
+      <dt>Domain</dt>
+      <dd>The website name, such as bescom.co.in. A copycat changes it just enough to look familiar.</dd>
+      <dt>Certificate</dt>
+      <dd>A public record that a site asked for a security certificate. New certificates show up in a public log.</dd>
+      <dt>Phishing</dt>
+      <dd>A message that pretends to be a bank, a bill, or a courier so you will click, pay, or share a secret.</dd>
+      <dt>Campaign</dt>
+      <dd>A group of fake sites that belong together because they share a server, a registrar, or a phone number.</dd>
+    </dl>
+
+    <h2>How the score works</h2>
+    <p>The score starts at zero. Each sign below adds points. The total stops at 100.</p>
+    <p>0 to 29 is safe. 30 to 59 is suspicious. 60 and above is dangerous.</p>
+    <p>Wording points are added only when the message also contains a link, a phone number, or a UPI ID. A scary sentence on its own is not enough, because we cannot see a phone call.</p>
+    <p>If a message has several links, we score each one and show the highest.</p>
+    <div class="table-wrap">
+      <table class="data rule-table">
+        <thead>
+          <tr>
+            <th>Sign</th>
+            <th>Points</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for sign, points in score_guide %}
+          <tr>
+            <td>{{ sign }}</td>
+            <td>+{{ points }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <p>Zero VirusTotal detections add no points. The result still says that new fake sites are often not listed yet.</p>
+
+    <h2>What it can't do</h2>
+    <ul class="plain-list">
+      <li>Voice-call scams. If there is no link, number, or UPI ID in the text, we can only look at the wording, and even then the wording points stay off.</li>
+      <li>Messages with no link, when the trick is only a phone call.</li>
+      <li>Fake payment screenshots. We do not read pictures.</li>
+      <li>Sites that never asked for an HTTPS certificate, because they never appear in the certificate log.</li>
+      <li>Brands that are not on the watchlist. Add the brand on the Monitor page if you want those copies caught.</li>
+    </ul>
+
+    <h2>Related work</h2>
+    <p>Watcher by Thales CERT, OpenCTI, and MISP are professional threat-intelligence tools built for security analysts. CyberNexus takes the certificate-monitoring idea and puts a simple checker and community reports on top. Ideas only, no code copied.</p>
+
+    <h2>Where our information comes from</h2>
+    <ul class="plain-list">
+      <li><a href="https://crt.sh">crt.sh</a> publishes certificate transparency logs. When someone issues a certificate for a new name, it can show up here. We search for watched brand words.</li>
+      <li><a href="https://rdap.org">rdap.org</a> is the registration lookup we use. It tells us the registration date and the registrar. We do not use a separate WHOIS library.</li>
+      <li><a href="http://ip-api.com">ip-api.com</a> tells us the country and the company behind an IP address. The free service is plain HTTP.</li>
+      <li><a href="https://www.virustotal.com">VirusTotal</a> tells us how many security tools mark a domain. The free key allows few requests, so we cache answers and wait 16 seconds between calls.</li>
+      <li><a href="https://www.cert-in.org.in">CERT-In</a> is India's computer emergency team. The five alerts on the dashboard are sample summaries in that style, not copies of live advisories.</li>
+      <li>To report a crime, call 1930 or use <a href="https://cybercrime.gov.in">cybercrime.gov.in</a>.</li>
+    </ul>
+    <p>Answers are kept for 24 hours. If a lookup fails or times out, that one item says "couldn't check" and the page continues. Demo examples and the sample certificate file never trigger a live lookup of those domains.</p>
+  </article>
+{% endblock %}

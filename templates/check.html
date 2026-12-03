@@ -1,0 +1,176 @@
+{% extends "base.html" %}
+{% block title %}Check a message — CyberNexus{% endblock %}
+{% block content %}
+  <h1>Got a message that feels off?</h1>
+  <p class="lede">Paste it below. We'll tell you whether it looks like a scam, and why.</p>
+
+  <form method="post" action="{{ url_for('check') }}#result">
+    <label for="message">Message or link</label>
+    <textarea id="message" name="message" placeholder="Paste a message or a link here">{{ message }}</textarea>
+    <div class="actions">
+      <button type="submit">Check this</button>
+    </div>
+  </form>
+
+  <div class="examples">
+    <p>Or try an example:</p>
+    <div class="chip-row">
+      {% for example in examples %}
+      <button type="button" class="chip" data-example="{{ example.text }}">{{ example.label }}</button>
+      {% endfor %}
+    </div>
+  </div>
+
+  {% if error %}
+  <p class="error">{{ error }}</p>
+  {% endif %}
+
+  {% if result %}
+  <section id="result" class="verdict verdict-{{ result.verdict }}">
+    {% if result.demo_example %}
+    <p class="demo-flag">Demo example: these values are sample data</p>
+    {% elif result.demo %}
+    <p class="demo-flag">Demo data: these values are saved sample data, not a live lookup.</p>
+    {% endif %}
+
+    <div class="verdict-line">
+      <h2>{{ result.headline }}</h2>
+      <p class="score">Risk {{ result.score }} out of 100</p>
+    </div>
+
+    {% if result.no_indicator %}
+    <p>There's no link in this message, so we could only check the wording. Scams by phone call can't be checked here.</p>
+    {% elif result.no_link %}
+    <p>There's no website link in this message. We checked the wording and the phone number or UPI ID. A voice call still can't be judged from here.</p>
+    {% endif %}
+
+    {% if result.checked_links > 1 %}
+    <p>This message has {{ result.checked_links }} links. We scored each one and kept the highest: {{ result.host }}.</p>
+    {% endif %}
+    {% if result.trimmed %}
+    <p>We only scored the first 8 links.</p>
+    {% endif %}
+
+    <h3>Why we think so</h3>
+    {% if result.reasons %}
+    <ul class="reasons">
+      {% for reason in result.reasons %}
+      <li>
+        <span>{{ reason.text }}</span>
+        {% if reason.points %}
+        <span class="points">+{{ reason.points }}</span>
+        {% endif %}
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <p>Nothing in our checklist stood out.</p>
+    {% endif %}
+    {% if result.raw_score > 100 %}
+    <p class="muted small">The points add up to more than 100. The score stops at 100.</p>
+    {% endif %}
+
+    <h3>What we found</h3>
+    <table class="facts">
+      {% for fact in result.facts %}
+      <tr>
+        <th scope="row">{{ fact.label }}</th>
+        <td>{{ fact.value }}</td>
+      </tr>
+      {% endfor %}
+    </table>
+
+    <h3>What to do now</h3>
+    <ol class="steps">
+      {% for step in result.steps %}
+      <li>{{ step }}</li>
+      {% endfor %}
+    </ol>
+
+    {% set phone = result.phones[0] if result.phones else '' %}
+    {% set upi = result.upis[0] if result.upis else '' %}
+    <p>
+      <a class="button secondary" href="{{ url_for('report', message=message, link=result.url, phone=phone, upi=upi, scam_type=result.scam_type) }}">Report this scam</a>
+    </p>
+    <div id="investigation" class="investigation" data-auto="{{ 'yes' if result.score >= 15 else 'no' }}">
+      <h2>Second opinion from the investigator</h2>
+      <p id="inv-status" class="muted small"></p>
+      <button type="button" id="inv-button" class="secondary">Investigate further</button>
+      <div id="inv-answer" class="agent-answer" hidden></div>
+      <h3>Investigation steps</h3>
+      <ol id="inv-steps" class="steps"></ol>
+      <p id="inv-model" class="muted small"></p>
+    </div>
+  </section>
+  <script>
+    (function () {
+      var box = document.getElementById("investigation");
+      if (!box) { return; }
+      var message = {{ message | tojson }};
+      var button = document.getElementById("inv-button");
+      var status = document.getElementById("inv-status");
+      var answer = document.getElementById("inv-answer");
+      var steps = document.getElementById("inv-steps");
+      var model = document.getElementById("inv-model");
+      var running = false;
+
+      function run() {
+        if (running) { return; }
+        running = true;
+        button.hidden = true;
+        status.textContent = "The investigator is checking. This can take up to a minute. The rule-based result above is already complete.";
+        var body = new URLSearchParams();
+        body.append("message", message);
+        fetch("{{ url_for('check_investigate') }}", { method: "POST", body: body })
+          .then(function (r) { return r.json(); })
+          .then(function (out) {
+            running = false;
+            if (!out.ok) {
+              status.textContent = "The AI investigator isn't available right now, so the rule-based result above is all we have. " + (out.error || "");
+              button.hidden = false;
+              button.textContent = "Try again";
+              return;
+            }
+            status.textContent = "An AI assistant checked this using our tools. The rule-based result above is the main result, and AI can make mistakes.";
+            answer.textContent = out.answer;
+            answer.hidden = false;
+            steps.innerHTML = "";
+            var trace = out.trace || [];
+            for (var i = 0; i < trace.length; i++) {
+              var li = document.createElement("li");
+              li.textContent = trace[i].tool + " " + JSON.stringify(trace[i].input) + " -> " + JSON.stringify(trace[i].output);
+              steps.appendChild(li);
+            }
+            if (!trace.length) {
+              var none = document.createElement("li");
+              none.textContent = "No extra checks were needed.";
+              steps.appendChild(none);
+            }
+            model.textContent = "Model: " + out.model + (out.cached ? " (saved answer)" : "");
+          })
+          .catch(function () {
+            running = false;
+            status.textContent = "Could not reach the investigator. The rule-based result above still stands.";
+            button.hidden = false;
+          });
+      }
+      button.addEventListener("click", run);
+      if (box.getAttribute("data-auto") === "yes") { run(); }
+    })();
+  </script>
+  {% endif %}
+
+  <script>
+  
+    // Fill the box only. Checking still needs the button, so a mis-click cannot submit.
+    var chips = document.querySelectorAll(".chip");
+    for (var i = 0; i < chips.length; i++) {
+      chips[i].addEventListener("click", function (event) {
+        event.preventDefault();
+        var box = document.getElementById("message");
+        box.value = this.getAttribute("data-example");
+        box.focus();
+      });
+    }
+  </script>
+{% endblock %}

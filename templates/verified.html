@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% block title %}Verified contacts — CyberNexus{% endblock %}
+{% block wide %}wide{% endblock %}
+{% block content %}
+  <h1>Verified contacts</h1>
+  <p>Official helpline numbers that our team copied by hand from each organisation's own website. Every entry shows the page it came from and the date. Numbers change, so confirm on the source page.</p>
+  {% if message %}<p class="banner">{{ message }}</p>{% endif %}
+
+  <h2>Add an entry</h2>
+  <form method="post" action="{{ url_for('lookup.verified_page') }}">
+    <label for="name">Organisation</label>
+    <input id="name" name="name" type="text" maxlength="80">
+    <label for="number">Official helpline number</label>
+    <input id="number" name="number" type="text" maxlength="20">
+    <label for="source">Official page where you found it (https://...)</label>
+    <input id="source" name="source" type="text" maxlength="300">
+    <div class="actions"><button type="submit">Add</button></div>
+  </form>
+
+  <h2>Current list</h2>
+  {% if contacts %}
+  <div class="table-wrap">
+    <table class="data">
+      <thead><tr><th>Organisation</th><th>Number</th><th>Source page</th><th>Checked</th><th></th></tr></thead>
+      <tbody>
+        {% for c in contacts %}
+        <tr>
+          <td>{{ c.name }}</td>
+          <td>{{ c.value }}</td>
+          <td><a href="{{ c.source_url }}">{{ c.source_url }}</a></td>
+          <td>{{ c.checked_on }}</td>
+          <td>
+            <form method="post" action="{{ url_for('lookup.verified_remove') }}">
+              <input type="hidden" name="id" value="{{ c.id }}">
+              <button type="submit" class="secondary">Remove</button>
+            </form>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p>Nothing here yet. Add the official numbers you have checked.</p>
+  {% endif %}
+{% endblock %}

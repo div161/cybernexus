@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}CyberNexus{% endblock %}</title>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Source+Sans+3:wght@400;600&family=Source+Serif+4:opsz,wght@8..60,520;8..60,650&display=swap">
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+  <header class="masthead">
+    <div class="masthead-inner">
+      <a class="wordmark" href="{{ url_for('check') }}">CyberNexus</a>
+      <nav class="nav">
+        <a href="{{ url_for('check') }}" {% if endpoint == 'check' %}class="current"{% endif %}>Check</a>
+        <a href="{{ url_for('monitor') }}" {% if endpoint == 'monitor' %}class="current"{% endif %}>Monitor</a>
+        <a href="{{ url_for('dashboard') }}" {% if endpoint == 'dashboard' %}class="current"{% endif %}>Dashboard</a>
+        <a href="{{ url_for('campaigns') }}" {% if endpoint == 'campaigns' %}class="current"{% endif %}>Campaigns</a>
+        <a href="{{ url_for('report') }}" {% if endpoint == 'report' %}class="current"{% endif %}>Report a scam</a>
+        <a href="{{ url_for('lookup.lookup_page') }}" {% if endpoint == 'lookup.lookup_page' %}class="current"{% endif %}>Look up</a>
+        <a href="{{ url_for('learn') }}" {% if endpoint == 'learn' %}class="current"{% endif %}>Learn</a>
+      </nav>
+    </div>
+  </header>
+  <main class="wrap {% block wide %}{% endblock %}">
+    {% block content %}{% endblock %}
+    <footer class="footer">
+      <h2>Where our information comes from</h2>
+      <ul>
+        <li><a href="https://crt.sh">crt.sh</a>, the public log of website certificates</li>
+        <li><a href="https://rdap.org">RDAP via rdap.org</a>, for when a domain was registered</li>
+        <li><a href="http://ip-api.com">ip-api.com</a>, for where a site is hosted</li>
+        <li><a href="https://www.virustotal.com">VirusTotal</a>, for how many security tools have marked a site</li>
+        <li><a href="https://www.cert-in.org.in">CERT-In</a>, for public advisories</li>
+        <li>To report a cyber crime: call 1930, or use <a href="https://cybercrime.gov.in">cybercrime.gov.in</a></li>
+      </ul>
+    </footer>
+  </main>
+</body>
+</html>
