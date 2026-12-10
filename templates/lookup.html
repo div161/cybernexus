@@ -10,6 +10,7 @@
     <div class="actions"><button type="submit">Look up</button></div>
   </form>
   <p class="small"><a href="{{ url_for('lookup.verified_page') }}">See our verified official contacts</a></p>
+  <p class="small"><a href="{{ url_for('breach.breach_page') }}">Check whether a password has been in a data breach</a></p>
 
   {% if error %}<p class="error">{{ error }}</p>{% endif %}
 

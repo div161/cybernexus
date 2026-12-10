@@ -1,0 +1,65 @@
+{% extends "base.html" %}
+{% block title %}Password check — CyberNexus{% endblock %}
+{% block content %}
+  <h1>Has your password been in a data breach?</h1>
+  <p>Type a password you use. Your browser makes a scrambled version of it and sends only the first 5 characters of that to a breach database. The password itself never leaves your device, and CyberNexus never sees or saves it.</p>
+
+  <label for="pw">Password to check</label>
+  <input id="pw" type="password" autocomplete="off" maxlength="100">
+  <div class="actions"><button type="button" id="check-pw">Check it</button></div>
+  <p id="pw-result" class="muted"></p>
+
+  <h2>What to do if it was found</h2>
+  <ol class="steps">
+    <li>Stop using that password everywhere, starting with email and banking.</li>
+    <li>Choose a long, new password you have not used before.</li>
+    <li>Turn on two-step login for your email and UPI apps.</li>
+  </ol>
+  <p class="small muted">Not found does not mean strong. It only means it was not in the breach data we can check. Data comes from the Pwned Passwords service.</p>
+
+  <script>
+    var button = document.getElementById("check-pw");
+    var box = document.getElementById("pw");
+    var out = document.getElementById("pw-result");
+
+    async function sha1Hex(text) {
+      var data = new TextEncoder().encode(text);
+      var buf = await crypto.subtle.digest("SHA-1", data);
+      return Array.from(new Uint8Array(buf)).map(function (b) {
+        return b.toString(16).padStart(2, "0");
+      }).join("").toUpperCase();
+    }
+
+    button.addEventListener("click", async function () {
+      var pw = box.value;
+      if (!pw) { out.textContent = "Type a password first."; return; }
+      if (!window.crypto || !crypto.subtle) {
+        out.textContent = "Your browser blocks this check on this address. Open the app at http://localhost:5001 and try again.";
+        return;
+      }
+      out.textContent = "Checking...";
+      try {
+        var hash = await sha1Hex(pw);
+        box.value = "";
+        var prefix = hash.slice(0, 5);
+        var suffix = hash.slice(5);
+        var res = await fetch("/breach/range/" + prefix);
+        if (!res.ok) { out.textContent = "Could not reach the breach database right now. Try again in a minute."; return; }
+        var text = await res.text();
+        var count = 0;
+        var lines = text.split("\n");
+        for (var i = 0; i < lines.length; i++) {
+          var parts = lines[i].trim().split(":");
+          if (parts[0] === suffix) { count = parseInt(parts[1], 10) || 0; }
+        }
+        if (count > 0) {
+          out.textContent = "This password appeared in known breaches " + count.toLocaleString() + " times. Do not use it.";
+        } else {
+          out.textContent = "Not found in the breach data we checked. That does not prove it is strong.";
+        }
+      } catch (e) {
+        out.textContent = "Something went wrong. Try again.";
+      }
+    });
+  </script>
+{% endblock %}

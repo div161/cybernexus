@@ -1,6 +1,7 @@
 """CyberNexus web app. Run it with: python app.py"""
 
 import json
+import os
 import re
 import time
 import uuid
@@ -980,6 +981,13 @@ app.register_blueprint(campaign_ai_bp)
 from lookup_routes import bp as lookup_bp
 app.register_blueprint(lookup_bp)
 
+from breach_routes import bp as breach_bp
+app.register_blueprint(breach_bp)
+
 if __name__ == "__main__":
     # Port 5000 is taken by macOS AirPlay, so the app listens on 5001.
-    app.run(host="127.0.0.1", port=5001, debug=True)
+    app.run(
+        host=os.environ.get("CYBERNEXUS_HOST", "127.0.0.1"),
+        port=5001,
+        debug=os.environ.get("CYBERNEXUS_DEBUG", "1") == "1",
+    )
