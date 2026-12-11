@@ -8,6 +8,7 @@ import db
 
 
 def ensure_tables():
+    db.init_db()
     conn = db.connect()
     conn.executescript(
         """
@@ -24,7 +25,6 @@ def ensure_tables():
     )
     conn.commit()
     conn.close()
-    db.bump_version("verified_version")
 
 
 def normalise_number(text):

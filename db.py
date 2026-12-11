@@ -14,7 +14,7 @@ CACHE_HOURS = 24
 
 def connect():
     """Open the database file and return rows as dictionaries."""
-    os.makedirs(DATA_DIR, exist_ok=True)
+    os.makedirs(os.path.dirname(DB_PATH) or ".", exist_ok=True)
     conn = sqlite3.connect(DB_PATH, timeout=15)
     conn.execute("PRAGMA journal_mode=WAL;")
     conn.execute("PRAGMA busy_timeout=15000;")
@@ -22,7 +22,7 @@ def connect():
     return conn
 
 
-def init_db(default_watchlist):
+def init_db(default_watchlist=None):
     """Create tables and seed the watchlist the first time we run."""
     conn = connect()
     conn.executescript(
@@ -86,13 +86,14 @@ def init_db(default_watchlist):
         CREATE INDEX IF NOT EXISTS idx_reports_upi ON reports(upi);
         """
     )
-    count = conn.execute("SELECT COUNT(*) AS n FROM watchlist").fetchone()["n"]
-    if count == 0:
-        for brand in default_watchlist:
-            conn.execute(
-                "INSERT INTO watchlist (brand) VALUES (?)",
-                (brand.lower(),),
-            )
+    if default_watchlist:
+        count = conn.execute("SELECT COUNT(*) AS n FROM watchlist").fetchone()["n"]
+        if count == 0:
+            for brand in default_watchlist:
+                conn.execute(
+                    "INSERT INTO watchlist (brand) VALUES (?)",
+                    (brand.lower(),),
+                )
     conn.commit()
     conn.close()
 
@@ -136,9 +137,14 @@ def cache_set(key, value):
     conn.close()
 
 
+def _ensure_meta(conn):
+    conn.execute("CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT)")
+
+
 def meta_get(key, default=None):
     """Read one small setting, such as the last scan time."""
     conn = connect()
+    _ensure_meta(conn)
     row = conn.execute("SELECT value FROM meta WHERE key = ?", (key,)).fetchone()
     conn.close()
     if row is None:
@@ -149,6 +155,7 @@ def meta_get(key, default=None):
 def meta_set(key, value):
     """Save one small setting."""
     conn = connect()
+    _ensure_meta(conn)
     conn.execute(
         """
         INSERT INTO meta (key, value) VALUES (?, ?)

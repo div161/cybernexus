@@ -13,6 +13,9 @@ from flask import Flask, redirect, render_template, request, session, url_for, j
 
 import db
 import engine
+
+db.init_db(engine.DEFAULT_WATCHLIST)
+
 import agent
 import brand_picker
 import scan_log
@@ -24,8 +27,6 @@ app = Flask(__name__)
 # Local demo only. There are no accounts. This just signs the "thanks" flash message.
 app.secret_key = os.environ.get("CYBERNEXUS_SECRET_KEY", "cybernexus-local-session")
 app.config["MAX_CONTENT_LENGTH"] = 1024 * 1024
-
-db.init_db(engine.DEFAULT_WATCHLIST)
 
 # A live scan must finish while someone is waiting, so we cap the work.
 SCAN_BRANDS = 3
