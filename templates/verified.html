@@ -2,7 +2,12 @@
 {% block title %}Verified contacts — CyberNexus{% endblock %}
 {% block wide %}wide{% endblock %}
 {% block content %}
-  <h1>Verified contacts</h1>
+  <div class="page-header">
+    <h1>Verified contacts</h1>
+    <div class="action-bar">
+      <a class="button secondary" href="{{ url_for('lookup.lookup_page') }}">Back to Look up</a>
+    </div>
+  </div>
   <p>Official helpline numbers that our team copied by hand from each organisation's own website. Every entry shows the page it came from and the date. Numbers change, so confirm on the source page.</p>
   {% if message %}<p class="banner">{{ message }}</p>{% endif %}
 
@@ -30,7 +35,7 @@
           <td><a href="{{ c.source_url }}">{{ c.source_url }}</a></td>
           <td>{{ c.checked_on }}</td>
           <td>
-            <form method="post" action="{{ url_for('lookup.verified_remove') }}">
+            <form method="post" action="{{ url_for('lookup.verified_remove') }}" class="table-actions">
               <input type="hidden" name="id" value="{{ c.id }}">
               <button type="submit" class="secondary">Remove</button>
             </form>

@@ -2,15 +2,21 @@
 {% block title %}Audit log — CyberNexus{% endblock %}
 {% block wide %}wide{% endblock %}
 {% block content %}
-  <h1>Audit log</h1>
+  <div class="page-header">
+    <h1>Audit log</h1>
+    <div class="action-bar">
+      <a class="button secondary" href="{{ url_for('review.review_page') }}">Back to review queue</a>
+    </div>
+  </div>
   <p>Every agent review and every human decision is recorded here, so anyone can see who did what and when. Times are in UTC.</p>
-  <p><a class="button secondary" href="{{ url_for('review.review_page') }}">Back to review queue</a></p>
 
   {% set names = {
     'agent_review': 'Agent reviewed websites',
     'approved': 'Person approved',
     'rejected': 'Person rejected',
     'removed': 'Removed from blocklist',
+    'manual_block': 'Person blocked manually',
+    'pihole_sync': 'Synced blocklist to Pi-hole',
     'campaign_investigated': 'Campaign investigated',
     'report_pack': 'Report pack prepared'
   } %}

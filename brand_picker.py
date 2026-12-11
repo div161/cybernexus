@@ -30,6 +30,7 @@ def ensure_tables():
     )
     conn.commit()
     conn.close()
+    invalidate_cache()
 
 
 def clean_domain(text):
@@ -44,14 +45,35 @@ def clean_domain(text):
     return ""
 
 
+_OFFICIAL_DOMAINS_CACHE = None
+
+
+def invalidate_cache():
+    """Clear the cached official domains list."""
+    global _OFFICIAL_DOMAINS_CACHE
+    _OFFICIAL_DOMAINS_CACHE = None
+
+
 def official_domains():
     """Official websites that people gave us for their own brands."""
+    global _OFFICIAL_DOMAINS_CACHE
+    if _OFFICIAL_DOMAINS_CACHE is None:
+        conn = db.connect()
+        rows = conn.execute(
+            "SELECT official_domain FROM brand_meta WHERE official_domain != ''"
+        ).fetchall()
+        conn.close()
+        _OFFICIAL_DOMAINS_CACHE = [r["official_domain"] for r in rows]
+    return _OFFICIAL_DOMAINS_CACHE
+
+
+def remove_brand_meta(brand):
+    """Delete brand metadata and invalidate the official domains cache."""
     conn = db.connect()
-    rows = conn.execute(
-        "SELECT official_domain FROM brand_meta WHERE official_domain != ''"
-    ).fetchall()
+    conn.execute("DELETE FROM brand_meta WHERE brand = ?", ((brand or "").strip().lower(),))
+    conn.commit()
     conn.close()
-    return [r["official_domain"] for r in rows]
+    invalidate_cache()
 
 
 def is_official(host):
@@ -121,6 +143,7 @@ def add_custom_brand(brand, official_text):
         )
     conn.commit()
     conn.close()
+    invalidate_cache()
 
     if not added and not official:
         return False, "That brand is already on the list."

@@ -4,7 +4,7 @@
 {% block content %}
   <h1>Watching for copycat websites</h1>
   <p>We watch the public log of new security certificates for websites that copy brands people trust.</p>
-  <p class="muted">Scan now checks up to 8 brands, and up to 3 new names from each, so the page can finish. VirusTotal is asked about one live site at a time, with a 16 second gap. Sample domains are never looked up.</p>
+  <p class="muted">Scan now checks up to {{ scan_limit }} brands, and up to {{ scan_new_limit }} new names from each, so the page can finish. VirusTotal is asked about one live site at a time, with a 16 second gap. Sample domains are never looked up.</p>
 
   {% if notice %}
   <p class="banner">{{ notice }}</p>
@@ -15,7 +15,7 @@
 
   <p class="small muted">Last scanned: {{ last_scan }}</p>
 
-  <div class="actions">
+  <div class="action-bar">
     <form method="post" action="{{ url_for('monitor_scan') }}">
       <button type="submit">Scan now</button>
     </form>
@@ -118,7 +118,7 @@
   {% else %}
   <form id="review-form" method="post" action="{{ url_for('review.review_run') }}"></form>
   <p class="small muted">Tick websites below, then ask the agent to review them. The agent only recommends. You approve on the next page.</p>
-  <div class="actions">
+  <div class="action-bar">
     <button type="submit" form="review-form">Ask the agent to review ticked websites</button>
     <a class="button secondary" href="{{ url_for('review.review_page') }}">Open review queue</a>
   </div>
@@ -149,7 +149,7 @@
           <td>{{ row.score }}</td>
           <td>{{ row.top_reason }}</td>
           <td>
-            <form method="post" action="{{ url_for('monitor_status') }}" class="status-form">
+            <form method="post" action="{{ url_for('monitor_status') }}" class="table-actions">
               <input type="hidden" name="domain" value="{{ row.domain }}">
               <select name="status" aria-label="Status for {{ row.domain }}">
                 <option value="new" {% if row.status == 'new' %}selected{% endif %}>New</option>

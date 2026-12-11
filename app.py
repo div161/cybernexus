@@ -1,8 +1,10 @@
 """CyberNexus web app. Run it with: python app.py"""
 
+import hashlib
 import json
 import os
 import re
+import threading
 import time
 import uuid
 from datetime import datetime, timedelta
@@ -20,7 +22,7 @@ import enrich
 
 app = Flask(__name__)
 # Local demo only. There are no accounts. This just signs the "thanks" flash message.
-app.secret_key = "cybernexus-local-session"
+app.secret_key = os.environ.get("CYBERNEXUS_SECRET_KEY", "cybernexus-local-session")
 app.config["MAX_CONTENT_LENGTH"] = 1024 * 1024
 
 db.init_db(engine.DEFAULT_WATCHLIST)
@@ -40,6 +42,54 @@ ADVISORIES = [
 ]
 
 SCAM_TYPES = ["fake bill", "fake KYC", "fake refund", "fake courier", "other"]
+
+_RULE_CACHE_LOCK = threading.Lock()
+_RULE_CACHE = {}  # sha256(message) -> (result, monotonic_ts)
+_RULE_CACHE_TTL = 120
+_RULE_CACHE_MAX = 50
+_VT_REFRESH_LOCK = threading.Lock()
+
+
+def _get_cached_rule(message):
+    key = hashlib.sha256((message or "").encode("utf-8")).hexdigest()
+    now = time.monotonic()
+    with _RULE_CACHE_LOCK:
+        entry = _RULE_CACHE.get(key)
+        if entry is None:
+            return None
+        result, stored_at = entry
+        if (now - stored_at) > _RULE_CACHE_TTL:
+            _RULE_CACHE.pop(key, None)
+            return None
+        return result
+
+
+def _set_cached_rule(message, result):
+    key = hashlib.sha256((message or "").encode("utf-8")).hexdigest()
+    now = time.monotonic()
+    with _RULE_CACHE_LOCK:
+        if len(_RULE_CACHE) >= _RULE_CACHE_MAX:
+            expired = [k for k, (_, ts) in _RULE_CACHE.items() if (now - ts) > _RULE_CACHE_TTL]
+            for k in expired:
+                _RULE_CACHE.pop(k, None)
+            if len(_RULE_CACHE) >= _RULE_CACHE_MAX:
+                oldest_key = min(_RULE_CACHE.items(), key=lambda item: item[1][1])[0]
+                _RULE_CACHE.pop(oldest_key, None)
+        _RULE_CACHE[key] = (result, now)
+
+
+def _start_vt_refresh_in_background():
+    """Run refresh_one_virustotal() in a guarded daemon thread so GET /monitor stays fast."""
+    if not _VT_REFRESH_LOCK.acquire(blocking=False):
+        return
+
+    def _worker():
+        try:
+            refresh_one_virustotal()
+        finally:
+            _VT_REFRESH_LOCK.release()
+
+    threading.Thread(target=_worker, daemon=True).start()
 
 
 def friendly_time(iso_text):
@@ -147,7 +197,18 @@ def analyse_text(text, offline=False):
     found = engine.extract(text)
     targets = []
     for link in found["targets"][:8]:
-        targets.append(prepare_target(link, with_vt=False, offline=offline))
+        target = prepare_target(link, with_vt=False, offline=offline)
+        host = target["link"]["host"]
+        if (
+            not offline
+            and sample_record_for(host) is None
+            and not enrich.is_sample_domain(host)
+            and not engine.is_whitelisted(host)
+        ):
+            target["enrichment"]["openphish"] = enrich.check_openphish(
+                target["link"].get("url"), host
+            )
+        targets.append(target)
     phone_counts = {}
     upi_counts = {}
     if not offline:
@@ -184,7 +245,7 @@ def analyse_text(text, offline=False):
                     item["enrichment"]["vt_malicious"] = vt_value
             result = run_score()
     result["trimmed"] = len(found["targets"]) > 8
-    result["demo_example"] = winner in engine.DEMO_ENRICHMENT or result.get("host") in engine.DEMO_ENRICHMENT
+    result["demo_example"] = winner in engine.DEMO_ENRICHMENT
     return result
 
 
@@ -387,13 +448,13 @@ def refresh_one_virustotal():
     if data["registered_on"]:
         try:
             registered = datetime.strptime(data["registered_on"][:10], "%Y-%m-%d")
-            data["age_days"] = (datetime.now() - registered).days
+            data["age_days"] = max(0, (datetime.now() - registered).days)
         except ValueError:
             data["age_days"] = None
     if data["cert_on"]:
         try:
             issued = datetime.strptime(data["cert_on"][:10], "%Y-%m-%d")
-            data["cert_days"] = (datetime.now() - issued).days
+            data["cert_days"] = max(0, (datetime.now() - issued).days)
         except ValueError:
             data["cert_days"] = None
     data["vt_malicious"] = vt_value
@@ -575,12 +636,11 @@ def normalise_phone(value):
 
 
 def normalise_upi(value):
-    """Keep a UPI ID only when the handle is one we know."""
+    """Keep a valid UPI ID from the dedicated UPI input field."""
     text = (value or "").strip().lower()
-    match = engine.UPI_RE.search(text)
-    if not match:
-        return ""
-    return (match.group(1) + "@" + match.group(2)).lower()
+    if re.fullmatch(r"[a-z0-9._-]{2,50}@[a-z][a-z0-9]{1,30}", text):
+        return text
+    return ""
 
 
 def normalise_link(value):
@@ -610,22 +670,20 @@ def check():
     """Home page: paste a message and see the score. The AI investigator runs only on request."""
     message = ""
     result = None
-    investigation = None
     error = ""
     if request.method == "POST":
         message = (request.form.get("message") or "").strip()
-        action = request.form.get("action") or "check"
         if not message:
             error = "Paste a message or a link first."
         elif len(message) > 8000:
             error = "That message is too long. Paste the suspicious part only."
         else:
             result = analyse_text(message, offline=False)
+            _set_cached_rule(message, result)
     return render_template(
         "check.html",
         message=message,
         result=result,
-        investigation=investigation,
         error=error,
         examples=engine.DEMO_EXAMPLES,
     )
@@ -636,14 +694,17 @@ def check_investigate():
     message = (request.form.get("message") or "").strip()
     if not message or len(message) > 8000:
         return jsonify({"ok": False, "error": "No message to check."})
-    rule = analyse_text(message, offline=False)
+    rule = _get_cached_rule(message)
+    if rule is None:
+        rule = analyse_text(message, offline=False)
+        _set_cached_rule(message, rule)
     return jsonify(agent.run_investigation(message, rule))
 
 @app.route("/monitor", methods=["GET"])
 def monitor():
     """Watchlist, brand picker, scan buttons, and the websites the monitor found."""
-    # Fills VirusTotal for one live site at a time. Sample rows are skipped.
-    refresh_one_virustotal()
+    # Fills VirusTotal for one live site at a time in the background. Sample rows are skipped.
+    _start_vt_refresh_in_background()
     view = request.args.get("view") or "review"
     if view not in ("review", "all"):
         view = "review"
@@ -697,8 +758,9 @@ def monitor():
         notice=notice,
         form_error=request.args.get("error") or "",
         picker=brand_picker.picker_data(),
-        remaining=(request.args.get("remaining") or "").split(","),
+        remaining=[b for b in (request.args.get("remaining") or "").split(",") if b],
         scan_limit=SCAN_BRANDS,
+        scan_new_limit=SCAN_NEW_PER_BRAND,
     )
 
 @app.route("/monitor/demo-toggle", methods=["POST"])
@@ -734,6 +796,7 @@ def monitor_watchlist():
     if action == "remove":
         if brand:
             db.remove_brand(brand)
+            brand_picker.remove_brand_meta(brand)
     else:
         if not brand:
             error = "Type a brand to add."
@@ -907,6 +970,14 @@ def report():
         form["note"] = request.form.get("note") or ""
         if form["scam_type"] not in SCAM_TYPES:
             form["scam_type"] = "other"
+        if request.form.get("prefill") == "1":
+            return render_template(
+                "report.html",
+                form=form,
+                thanks=None,
+                error="",
+                scam_types=SCAM_TYPES,
+            )
         combined = form["message"] + "\n" + form["note"]
         found = engine.extract(combined)
         domains = []
@@ -929,17 +1000,12 @@ def report():
         else:
             batch = uuid.uuid4().hex
             masked = mask_message(form["message"])
-            first_phone = phones[0] if phones else ""
-            first_upi = upis[0] if upis else ""
-            if not domains:
-                db.add_report("", first_phone, first_upi, form["scam_type"], masked, False, batch)
-            else:
-                index = 0
-                for domain in domains:
-                    phone = first_phone if index == 0 else ""
-                    upi = first_upi if index == 0 else ""
-                    db.add_report(domain, phone, upi, form["scam_type"], masked if index == 0 else "", False, batch)
-                    index = index + 1
+            max_rows = max(len(domains), len(phones), len(upis), 1)
+            for idx in range(max_rows):
+                domain = domains[idx] if idx < len(domains) else ""
+                phone = phones[idx] if idx < len(phones) else ""
+                upi = upis[idx] if idx < len(upis) else ""
+                db.add_report(domain, phone, upi, form["scam_type"], masked if idx == 0 else "", False, batch)
             lines = []
             for domain in domains:
                 count = db.report_count("domain", domain)
@@ -985,9 +1051,9 @@ from breach_routes import bp as breach_bp
 app.register_blueprint(breach_bp)
 
 if __name__ == "__main__":
-    # Port 5000 is taken by macOS AirPlay, so the app listens on 5001.
+    # Port 5000 is taken by macOS AirPlay, so the app listens on 5001 by default.
     app.run(
         host=os.environ.get("CYBERNEXUS_HOST", "127.0.0.1"),
-        port=5001,
-        debug=os.environ.get("CYBERNEXUS_DEBUG", "1") == "1",
+        port=int(os.environ.get("PORT", "5001")),
+        debug=os.environ.get("CYBERNEXUS_DEBUG", "0") == "1",
     )

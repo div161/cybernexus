@@ -5,6 +5,17 @@
     <h1>How CyberNexus works</h1>
     <p class="lede">A plain checker for suspicious messages. It is meant for a person who got a text, not for a security team.</p>
 
+    <section id="help-me" class="panel">
+      <h2>Already clicked a link or sent money? Help me now</h2>
+      <ol class="steps">
+        <li>Call <strong>1930</strong> (National Cyber Crime Helpline) immediately — reporting in the first minutes gives banks the best chance to freeze the transfer.</li>
+        <li>Call your bank or UPI app right away to block your card, UPI PIN, or net banking if you shared an OTP, PIN, or password.</li>
+        <li>File a formal complaint at <strong>cybercrime.gov.in</strong> and save screenshots of the message, sender number, link, and any UPI UTR / transaction ID.</li>
+        <li>If you installed an unknown <code>.apk</code> file, turn on Airplane mode, uninstall the app, and change banking/email passwords from a different clean device.</li>
+        <li>If you reused a password on a fake page, change it everywhere and turn on two-step login (check exposure on the <a href="{{ url_for('breach.breach_page') }}">Look up &rarr; Password check</a> page).</li>
+      </ol>
+    </section>
+
     <h2>What CyberNexus does</h2>
     <ol class="plain-list">
       <li>Watch. We read the public log of new website certificates and keep names that copy a brand people trust.</li>
@@ -15,17 +26,21 @@
 
     <h2>How to use this site</h2>
     <h3>Check</h3>
-    <p>Paste the message or the link. Press Check this. The examples fill the box. They do not send it until you press the button.</p>
+    <p>Paste a message or link and press Check this. You get a deterministic rule-based score, OpenPhish community phishing feed lookup, and an optional read-only AI investigator second opinion with a full tool trace.</p>
     <h3>Monitor</h3>
-    <p>This is the list of brands we watch, and the websites that scored 30 or more. Scan now asks the live certificate log. If that log is slow, use the sample data.</p>
+    <p>Watches public certificate transparency logs for domains copying trusted brands. Pick brands from the brand picker, add custom brands with their official websites so real pages are not flagged, and let background auto-triage queue suspicious sites.</p>
+    <h3>Review &amp; Block</h3>
+    <p>Review AI recommendations with human approval required before anything is blocked. Approving or removing a domain syncs live to Pi-hole v6 DNS blocking, with an inline Test block check, a plain <code>/blocklist.txt</code> feed, an Audit log, and separated Community reports.</p>
     <h3>Dashboard</h3>
-    <p>One sentence about this week, a simple count of scam types, the latest sites, and five sample advisories.</p>
+    <p>One sentence about this week, a simple count of scam types, the latest sites, five sample advisories, and demo data controls.</p>
     <h3>Campaigns</h3>
-    <p>Websites that share a server, a registrar, or a phone number are shown as one group.</p>
+    <p>Groups flagged websites that share non-CDN infrastructure, registrar patterns, or community reports, paired with a read-only AI campaign analyst and 5-checkbox gated draft reports.</p>
     <h3>Report a scam</h3>
-    <p>Save a link, a number, or a UPI ID. We do not keep your name or the full message.</p>
+    <p>Save a link, phone number, or UPI ID with privacy-preserving masked messages so the next person gets warned.</p>
+    <h3>Look up</h3>
+    <p>Check community reports for a phone number or UPI ID, compare against verified official helplines, ask the read-only AI lookup assistant, or run a client-side k-anonymity Password breach check.</p>
     <h3>Learn</h3>
-    <p>You are here. This page is the explanation we would give in a viva.</p>
+    <p>You are here. This page explains the scoring rules, emergency steps, and data sources.</p>
 
     <h2>How to read a result</h2>
     <p>Green means we did not find warning signs. The border is green and the sentence says we didn't find warning signs. The score is under 30.</p>
@@ -98,6 +113,8 @@
       <li><a href="https://rdap.org">rdap.org</a> is the registration lookup we use. It tells us the registration date and the registrar. We do not use a separate WHOIS library.</li>
       <li><a href="http://ip-api.com">ip-api.com</a> tells us the country and the company behind an IP address. The free service is plain HTTP.</li>
       <li><a href="https://www.virustotal.com">VirusTotal</a> tells us how many security tools mark a domain. The free key allows few requests, so we cache answers and wait 16 seconds between calls.</li>
+      <li><a href="https://openphish.com">OpenPhish</a> provides the public community phishing feed. We cache it locally for 12 hours with no API key required.</li>
+      <li><a href="https://haveibeenpwned.com/Passwords">Have I Been Pwned — Pwned Passwords</a> powers the password check using browser-side SHA-1 k-anonymity; passwords never leave your browser.</li>
       <li><a href="https://www.cert-in.org.in">CERT-In</a> is India's computer emergency team. The five alerts on the dashboard are sample summaries in that style, not copies of live advisories.</li>
       <li>To report a crime, call 1930 or use <a href="https://cybercrime.gov.in">cybercrime.gov.in</a>.</li>
     </ul>

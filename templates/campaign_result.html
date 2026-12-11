@@ -67,9 +67,15 @@
     var copyButtons = document.querySelectorAll(".copy");
     for (var i = 0; i < copyButtons.length; i++) {
       copyButtons[i].addEventListener("click", function () {
-        var box = document.getElementById(this.getAttribute("data-target"));
-        navigator.clipboard.writeText(box.innerText);
-        this.textContent = "Copied";
+        var btn = this;
+        var box = document.getElementById(btn.getAttribute("data-target"));
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(box.innerText)
+            .then(function () { btn.textContent = "Copied"; })
+            .catch(function () { btn.textContent = "Select and copy manually"; });
+        } else {
+          btn.textContent = "Select and copy manually";
+        }
       });
     }
   </script>

@@ -54,7 +54,29 @@ WHITELIST = {
     "amazon.in",
     "flipkart.com",
     "hdfclife.com",
-    "icicilombard.com"
+    "icicilombard.com",
+    "canarabank.com",
+    "canarabank.in",
+    "pnbindia.in",
+    "paytmpayments.com",
+    "paytmpayments.in",
+    "paytmbank.com",
+    "hdfcsec.com",
+    "indusind.com",
+    "idfcfirstbank.com",
+    "mobikwik.com",
+    "bsnl.co.in",
+    "vodafone.in",
+    "myvi.in",
+    "delhivery.com",
+    "bluedart.com",
+    "indane.co.in",
+    "iocl.com",
+    "digilocker.gov.in",
+    "epfindia.gov.in",
+    "uidai.gov.in",
+    "incometax.gov.in",
+    "parivahan.gov.in",
 }
 
 # Second-last label of names like sbi.co.in and nic.in.
@@ -133,6 +155,27 @@ UPI_HANDLES = {
     "sbi",
     "hdfcbank",
     "icici",
+    "ptyes",
+    "ptaxis",
+    "pthdfc",
+    "ptsbi",
+    "kotak",
+    "indus",
+    "idfc",
+    "okbizaxis",
+    "barodampay",
+    "cnrb",
+    "pnb",
+    "jio",
+    "airtel",
+    "freecharge",
+    "ikwik",
+    "fbl",
+    "yesbank",
+    "waaxis",
+    "wahdfcbank",
+    "waicici",
+    "wasbi",
 }
 
 # Wording rules only apply when the message also gives the reader something to act on.
@@ -231,6 +274,7 @@ BRAND_CATEGORY = {
 
 # Shown on the Learn page so the points stay in one place.
 SCORE_GUIDE = [
+    ("Listed in the OpenPhish live phishing feed", 45),
     ("Website name copies a watched brand, and it is not the real site", 30),
     ("Registered less than 7 days ago", 25),
     ("Registered 7 to 30 days ago", 15),
@@ -240,6 +284,9 @@ SCORE_GUIDE = [
     ("Address ends with a cheap or often-abused ending", 10),
     ("Two or more hyphens, or scam-like words in the website name", 10),
     ("Link shortener hides where the link really goes", 15),
+    ("The short link path mentions a watched brand", 20),
+    ("The link points to an Android app download (APK)", 20),
+    ("The link sends you to a Telegram group or channel", 15),
     ("Link starts with http:// and has no HTTPS", 10),
     ("Link goes to a raw IP address", 20),
     ("Punycode (xn--) or an @ sign inside the link", 15),
@@ -252,6 +299,7 @@ SCORE_GUIDE = [
     ("Message tries to rush you (only if it also has a link, number, or UPI ID)", 10),
     ("Message asks for a secret or a KYC-style action", 15),
     ("Message dangles a refund, prize, or cashback", 10),
+    ("It asks for a secret and also rushes or tempts you", 10),
 ]
 
 # The four scam examples use these values instead of live lookups.
@@ -387,7 +435,13 @@ def is_whitelisted(host):
     name = host.lower().strip(".")
     if name.startswith("www."):
         name = name[4:]
-    if name.endswith(".gov.in") or name.endswith(".nic.in"):
+    if (
+        name.endswith(".gov.in")
+        or name.endswith(".nic.in")
+        or name.endswith(".bank.in")
+        or name.endswith(".hdfc")
+        or name.endswith(".sbi")
+    ):
         return True
     return registrable_domain(name) in WHITELIST
 
@@ -442,6 +496,13 @@ def edit_distance(left, right):
     return previous[-1]
 
 
+SHORT_BRAND_CONTEXT = (
+    "online", "bank", "pay", "kyc", "verify", "secure", "login", "refund",
+    "claim", "card", "update", "app", "bill", "help", "care", "alert",
+    "reward", "account", "portal",
+)
+
+
 def imitated_brand(host, watchlist):
     """Return the watched brand this website name is copying, or an empty string."""
     if not host or is_ip_host(host) or is_whitelisted(host):
@@ -456,6 +517,18 @@ def imitated_brand(host, watchlist):
     for brand in watchlist:
         word = brand.lower().strip()
         if len(word) < 2:
+            continue
+        if len(word) <= 3:
+            if word in tokens or word in folded_tokens:
+                found.append(word)
+                continue
+            combined_match = False
+            for tok in tokens + folded_tokens:
+                if word in tok and any(ctx in tok for ctx in SHORT_BRAND_CONTEXT):
+                    combined_match = True
+                    break
+            if combined_match:
+                found.append(word)
             continue
         if word in name or word in folded:
             found.append(word)
@@ -651,6 +724,7 @@ def blank_enrichment():
         "cert_days": None,
         "cert_on": "",
         "vt_malicious": None,
+        "openphish": False,
         "demo": False,
     }
 
@@ -687,6 +761,12 @@ def score_domain(host, link, enrichment, watchlist, report_count, already_flagge
     total = 0
     data = enrichment or blank_enrichment()
     info = link or describe_link(host, "")
+    trusted_official = (
+        is_whitelisted(host)
+        and not info.get("has_at")
+        and not info.get("punycode")
+        and not info.get("ip")
+    )
 
     brand = imitated_brand(host, watchlist)
     if brand:
@@ -697,8 +777,8 @@ def score_domain(host, link, enrichment, watchlist, report_count, already_flagge
         reasons.append(reason)
         total = total + 30
 
-    if not info.get("ip"):
-        age_days = data.get("age_days")
+    age_days = data.get("age_days")
+    if not info.get("ip") and not trusted_official:
         if age_days is None:
             reasons.append({"text": "We couldn't confirm its age", "points": 5})
             total = total + 5
@@ -728,7 +808,12 @@ def score_domain(host, link, enrichment, watchlist, report_count, already_flagge
             total = total + 5
 
     cert_days = data.get("cert_days")
-    if cert_days is not None and cert_days < 7:
+    if (
+        cert_days is not None
+        and cert_days < 7
+        and not trusted_official
+        and (age_days is None or age_days <= 90)
+    ):
         reasons.append(
             {
                 "text": "Its security certificate was issued " + age_phrase(cert_days),
@@ -737,7 +822,7 @@ def score_domain(host, link, enrichment, watchlist, report_count, already_flagge
         )
         total = total + 10
 
-    if not info.get("ip") and "." in (host or ""):
+    if not info.get("ip") and not trusted_official and "." in (host or ""):
         tld = host.lower().rsplit(".", 1)[-1]
         if tld in CHEAP_TLDS:
             reasons.append(
@@ -748,7 +833,7 @@ def score_domain(host, link, enrichment, watchlist, report_count, already_flagge
             )
             total = total + 10
 
-    if not info.get("ip"):
+    if not info.get("ip") and not trusted_official:
         lowered = (host or "").lower()
         hyphen_hit = lowered.count("-") >= 2
         word_hit = False
@@ -765,6 +850,13 @@ def score_domain(host, link, enrichment, watchlist, report_count, already_flagge
             )
             total = total + 10
 
+    raw_url = (info.get("url") or "").lower()
+    url_path = ""
+    if "://" in raw_url:
+        after_scheme = raw_url.split("://", 1)[1]
+        if "/" in after_scheme:
+            url_path = "/" + after_scheme.split("/", 1)[1]
+
     if info.get("shortener"):
         reasons.append(
             {
@@ -773,6 +865,48 @@ def score_domain(host, link, enrichment, watchlist, report_count, already_flagge
             }
         )
         total = total + 15
+        if url_path:
+            for brand_word in watchlist:
+                clean_brand = brand_word.lower().strip()
+                if len(clean_brand) >= 3 and clean_brand in url_path:
+                    reasons.append(
+                        {
+                            "text": "The short link path mentions a watched brand",
+                            "points": 20,
+                        }
+                    )
+                    total = total + 20
+                    break
+
+    if url_path and re.search(r"(?:\.apk|-apk)(?:$|[/?#])", url_path):
+        reasons.append(
+            {
+                "text": "The link points to an Android app download (APK)",
+                "points": 20,
+            }
+        )
+        total = total + 20
+
+    clean_host = (host or "").lower().strip(".")
+    if clean_host.startswith("www."):
+        clean_host = clean_host[4:]
+    if clean_host in ("t.me", "telegram.me"):
+        reasons.append(
+            {
+                "text": "The link sends you to a Telegram group or channel",
+                "points": 15,
+            }
+        )
+        total = total + 15
+
+    if data.get("openphish"):
+        reasons.append(
+            {
+                "text": "Listed in the OpenPhish live phishing feed",
+                "points": 45,
+            }
+        )
+        total = total + 45
 
     if info.get("scheme") == "http":
         reasons.append(
@@ -922,8 +1056,20 @@ def score_message(text, targets, phone_counts, upi_counts, flagged_hosts, watchl
     phones = found["phones"]
     upis = found["upis"]
     has_action = bool(targets or phones or upis)
+    all_official_links = (
+        bool(targets)
+        and not phones
+        and not upis
+        and all(
+            is_whitelisted(item["link"]["host"])
+            and not item["link"].get("has_at")
+            and not item["link"].get("punycode")
+            and not item["link"].get("ip")
+            for item in targets
+        )
+    )
     wording = []
-    if has_action:
+    if has_action and not all_official_links:
         wording = wording_reasons(text)
         names = [r["text"] for r in wording]
         has_secret = "The message asks you to verify something or share a secret" in names
@@ -1145,10 +1291,21 @@ def group_campaigns(domains, reports):
         find(domain["domain"])
 
     edges = []
+    cdn_hosts = (
+        "cloudflare",
+        "akamai",
+        "fastly",
+        "cloudfront",
+        "aws global accelerator",
+        "google llc",
+    )
     by_ip = {}
     for domain in active:
         ip = (domain.get("ip") or "").strip()
         if not ip:
+            continue
+        hosted_by = (domain.get("hosted_by") or "").lower()
+        if any(cdn in hosted_by for cdn in cdn_hosts):
             continue
         if ip not in by_ip:
             by_ip[ip] = []

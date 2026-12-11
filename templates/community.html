@@ -2,9 +2,13 @@
 {% block title %}Community reports — CyberNexus{% endblock %}
 {% block wide %}wide{% endblock %}
 {% block content %}
-  <h1>Community reports</h1>
+  <div class="page-header">
+    <h1>Community reports</h1>
+    <div class="action-bar">
+      <a class="button secondary" href="{{ url_for('review.review_page') }}">Back to review queue</a>
+    </div>
+  </div>
   <p>Two lists, kept apart on purpose. Only reports made by people raise the risk score for the next person. Findings from CyberNexus are shown separately, so the system can't count its own findings as evidence.</p>
-  <p><a class="button secondary" href="{{ url_for('review.review_page') }}">Back to review queue</a></p>
 
   <h2>Reported by people</h2>
   {% if people %}

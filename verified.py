@@ -1,6 +1,7 @@
 """Official contact numbers that people on our team copied by hand from the
 organisation's own website. Every entry names the source page and the date checked."""
 import re
+import sqlite3
 from datetime import datetime, timezone
 
 import db
@@ -23,6 +24,7 @@ def ensure_tables():
     )
     conn.commit()
     conn.close()
+    db.bump_version("verified_version")
 
 
 def normalise_number(text):
@@ -51,9 +53,11 @@ def add_contact(name, number, source_url):
         )
         conn.commit()
         result = (True, "Added.")
-    except Exception:
+    except sqlite3.IntegrityError:
         result = (False, "That number is already in the list.")
     conn.close()
+    if result[0]:
+        db.bump_version("verified_version")
     return result
 
 
@@ -81,6 +85,7 @@ def remove_contact(contact_id):
     conn.execute("DELETE FROM verified_contacts WHERE id = ?", (contact_id,))
     conn.commit()
     conn.close()
+    db.bump_version("verified_version")
 
 
 ensure_tables()

@@ -12,12 +12,11 @@ from google.genai import errors, types
 
 import agent
 import db
+import engine
 import verified
 
 load_dotenv()
 
-KNOWN_HANDLES = {"upi", "ybl", "ibl", "axl", "paytm", "apl", "okhdfcbank", "okaxis",
-                 "oksbi", "okicici", "sbi", "hdfcbank", "icici"}
 SCAMMY_WORDS = ("refund", "support", "care", "helpdesk", "kyc", "claim", "reward",
                 "cashback", "verify", "customer", "official", "service")
 
@@ -41,19 +40,24 @@ def make_tools(trace):
 
     def check_our_reports(kind: str, value: str) -> dict:
         """Count reports made by people in our community for a phone number or UPI ID. kind is phone or upi."""
-        column = {"phone": "phone", "upi": "upi"}.get(kind)
+        norm_kind = (kind or "").strip().lower()
+        column = {"phone": "phone", "upi": "upi"}.get(norm_kind)
         if column is None:
-            return log("check_our_reports", {"kind": kind}, {"error": "kind must be phone or upi"})
+            return log("check_our_reports", {"kind": norm_kind}, {"error": "kind must be phone or upi"})
+        if norm_kind == "phone":
+            norm_value = verified.normalise_number(value)
+        else:
+            norm_value = (value or "").strip().lower()
         conn = db.connect()
         rows = conn.execute(
-            "SELECT scam_type, demo FROM reports WHERE " + column + " = ?", (value,)
+            "SELECT scam_type, demo FROM reports WHERE " + column + " = ?", (norm_value,)
         ).fetchall()
         conn.close()
         real = [r for r in rows if not r["demo"]]
         out = {"reports_from_people": len(real),
                "scam_types": sorted({(r["scam_type"] or "not given") for r in real}),
                "demo_reports_ignored": len(rows) - len(real)}
-        return log("check_our_reports", {"kind": kind, "value": value}, out)
+        return log("check_our_reports", {"kind": norm_kind, "value": norm_value}, out)
 
     def check_verified_contacts(number: str) -> dict:
         """Check whether a number is in our hand-checked list of official helpline numbers."""
@@ -67,23 +71,25 @@ def make_tools(trace):
 
     def analyse_identifier(kind: str, value: str) -> dict:
         """Describe the pattern of a phone number or UPI ID. This is about its shape only."""
-        out = {"kind": kind}
-        if kind == "upi":
-            name, _, handle = value.partition("@")
+        norm_kind = (kind or "").strip().lower()
+        out = {"kind": norm_kind}
+        if norm_kind == "upi":
+            norm_value = (value or "").strip().lower()
+            name, _, handle = norm_value.partition("@")
             out["handle"] = handle
-            out["common_payment_handle"] = handle in KNOWN_HANDLES
+            out["common_payment_handle"] = handle in engine.UPI_HANDLES
             out["scam_style_words_in_name"] = [w for w in SCAMMY_WORDS if w in name]
             out["note"] = "A common handle only means the bank or app is real, not that the person is trustworthy."
         else:
-            digits = verified.normalise_number(value)
-            if re.fullmatch(r"[6-9][0-9]{9}", digits):
+            norm_value = verified.normalise_number(value)
+            if re.fullmatch(r"[6-9][0-9]{9}", norm_value):
                 out["type"] = "10 digit mobile number"
-            elif digits.startswith(("1800", "1860")):
+            elif norm_value.startswith(("1800", "1860")):
                 out["type"] = "toll-free or helpline style number"
             else:
                 out["type"] = "other"
-            out["very_repetitive_digits"] = len(set(digits)) <= 2
-        return log("analyse_identifier", {"kind": kind, "value": value}, out)
+            out["very_repetitive_digits"] = len(set(norm_value)) <= 2
+        return log("analyse_identifier", {"kind": norm_kind, "value": norm_value}, out)
 
     def official_check_steps(kind: str) -> dict:
         """The steps for the official government check of a phone number or UPI ID."""
@@ -101,7 +107,14 @@ def run_investigation(kind, value):
     key = os.getenv("GEMINI_API_KEY")
     if not key:
         return {"ok": False, "error": "No Gemini key set", "trace": []}
-    cache_key = "lookup:" + hashlib.sha256((kind + "|" + value).encode("utf-8")).hexdigest()
+    norm_kind = (kind or "").strip().lower()
+    norm_value = verified.normalise_number(value) if norm_kind == "phone" else (value or "").strip().lower()
+    key_raw = (
+        "v2|" + norm_kind + "|" + norm_value
+        + "|" + db.meta_get("reports_version", "0")
+        + "|" + db.meta_get("verified_version", "0")
+    )
+    cache_key = "lookup:" + hashlib.sha256(key_raw.encode("utf-8")).hexdigest()
     try:
         raw = db.cache_get(cache_key)
         if raw:

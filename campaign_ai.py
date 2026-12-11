@@ -76,14 +76,31 @@ def gather(domains):
     return rows
 
 
+CDN_HOSTS = (
+    "cloudflare",
+    "akamai",
+    "fastly",
+    "cloudfront",
+    "aws global accelerator",
+    "google llc",
+)
+
+
 def build_facts(rows):
     dates = sorted(r["registered_on"] for r in rows if r.get("registered_on"))
     seen = sorted(r["first_seen"] for r in rows if r.get("first_seen"))
     last = sorted(r["last_seen"] for r in rows if r.get("last_seen"))
+    shared_ips = {k: v for k, v in tally(rows, "ip").items() if v > 1}
+    shared_cdn_ips = []
+    for ip in sorted(shared_ips):
+        hosts_for_ip = [(r.get("hosted_by") or "").lower() for r in rows if (r.get("ip") or "").strip() == ip]
+        if any(any(cdn in h for cdn in CDN_HOSTS) for h in hosts_for_ip):
+            shared_cdn_ips.append(ip)
     return {
         "websites": len(rows),
         "brands_copied": tally(rows, "brand"),
-        "shared_ips": {k: v for k, v in tally(rows, "ip").items() if v > 1},
+        "shared_ips": shared_ips,
+        "shared_cdn_ips": shared_cdn_ips,
         "hosting_providers": tally(rows, "hosted_by"),
         "registrars": tally(rows, "registrar"),
         "countries": tally(rows, "country"),
@@ -100,7 +117,7 @@ def fact_lines(facts):
     def show(counts):
         return ", ".join(k + " (" + str(v) + ")" for k, v in counts.items()) or "unknown"
     between = facts["registered_between"]
-    return [
+    lines = [
         "Websites in this group: " + str(facts["websites"]),
         "Brands copied: " + show(facts["brands_copied"]),
         "Server addresses shared by more than one website: " + (show(facts["shared_ips"]) if facts["shared_ips"] else "none"),
@@ -111,6 +128,11 @@ def fact_lines(facts):
         "Highest risk score: " + str(facts["highest_score"]),
         "Reports from people about these websites: " + str(facts["reports_from_people"]),
     ]
+    if facts.get("shared_cdn_ips"):
+        lines.append(
+            "Shared CDN or proxy IPs (may host unrelated sites): " + ", ".join(facts["shared_cdn_ips"])
+        )
+    return lines
 
 
 def evidence_lines(rows):
@@ -167,8 +189,14 @@ def ask_model(system_text, prompt, with_tools):
 
 
 def cache_key(kind, rows, facts):
-    names = ",".join(sorted(r["domain"] for r in rows))
-    raw = kind + "|" + names + "|" + str(facts["highest_score"])
+    raw = (
+        "v2|"
+        + kind
+        + "|"
+        + json.dumps(facts, sort_keys=True, default=str)
+        + "|"
+        + evidence_lines(rows)
+    )
     return "campaign:" + hashlib.sha256(raw.encode("utf-8")).hexdigest()
 
 

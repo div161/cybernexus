@@ -1,16 +1,20 @@
 {% extends "base.html" %}
 {% block title %}Look up a number or UPI ID — CyberNexus{% endblock %}
 {% block content %}
-  <h1>Look up a phone number or UPI ID</h1>
+  <div class="page-header">
+    <h1>Look up a phone number or UPI ID</h1>
+    <div class="action-bar">
+      <a class="button secondary" href="{{ url_for('lookup.verified_page') }}">Verified contacts</a>
+      <a class="button secondary" href="{{ url_for('breach.breach_page') }}">Password check</a>
+    </div>
+  </div>
   <p>Did someone call you, or send a payment request? Check what we know. We show only counts and scam types, never names or messages.</p>
 
   <form method="post" action="{{ url_for('lookup.lookup_page') }}">
     <label for="query">Phone number or UPI ID</label>
     <input id="query" name="query" type="text" maxlength="60" value="{{ query }}" autocomplete="off" placeholder="9876543210 or name@upi">
-    <div class="actions"><button type="submit">Look up</button></div>
+    <div class="action-bar"><button type="submit">Look up</button></div>
   </form>
-  <p class="small"><a href="{{ url_for('lookup.verified_page') }}">See our verified official contacts</a></p>
-  <p class="small"><a href="{{ url_for('breach.breach_page') }}">Check whether a password has been in a data breach</a></p>
 
   {% if error %}<p class="error">{{ error }}</p>{% endif %}
 
@@ -19,7 +23,7 @@
   <section class="panel">
     <h2>Listed as an official number</h2>
     <p>{{ official.name }}. Our team copied this number from the organisation's own website on {{ official.checked_on }}.</p>
-    <p><a href="{{ official.source_url }}">Open that official page</a> and confirm the number before you trust it. Organisations change their numbers.</p>
+    <p><a href="{{ official.source_url }}" target="_blank" rel="noopener noreferrer">Open that official page</a> and confirm the number before you trust it. Organisations change their numbers.</p>
   </section>
   {% endif %}
 
@@ -53,6 +57,7 @@
     <p>
       <a class="button secondary" href="{{ url_for('report', phone=(value if kind == 'phone' else ''), upi=(value if kind == 'upi' else '')) }}">Report this {{ 'number' if kind == 'phone' else 'UPI ID' }}</a>
     </p>
+    <p class="small"><a href="{{ url_for('learn') }}#help-me">Already clicked or paid? See emergency steps.</a></p>
   </section>
 
   <div id="investigation" class="investigation" data-value="{{ value }}">
@@ -61,8 +66,10 @@
     <p id="inv-status" class="muted small"></p>
     <button type="button" id="inv-button" class="secondary">Ask the investigator</button>
     <div id="inv-answer" class="agent-answer" hidden></div>
-    <h3>Investigation steps</h3>
-    <ol id="inv-steps" class="steps"></ol>
+    <div id="inv-steps-wrap" hidden>
+      <h3>Investigation steps</h3>
+      <ol id="inv-steps" class="steps"></ol>
+    </div>
     <p id="inv-model" class="muted small"></p>
   </div>
 
@@ -72,6 +79,7 @@
       var button = document.getElementById("inv-button");
       var status = document.getElementById("inv-status");
       var answer = document.getElementById("inv-answer");
+      var stepsWrap = document.getElementById("inv-steps-wrap");
       var steps = document.getElementById("inv-steps");
       var model = document.getElementById("inv-model");
       var running = false;
@@ -94,12 +102,18 @@
             status.textContent = "An AI assistant checked this using our tools. It can make mistakes, and it cannot see the government database.";
             answer.textContent = out.answer;
             answer.hidden = false;
+            stepsWrap.hidden = false;
             steps.innerHTML = "";
             var trace = out.trace || [];
             for (var i = 0; i < trace.length; i++) {
               var li = document.createElement("li");
               li.textContent = trace[i].tool + " " + JSON.stringify(trace[i].input) + " -> " + JSON.stringify(trace[i].output);
               steps.appendChild(li);
+            }
+            if (!trace.length) {
+              var none = document.createElement("li");
+              none.textContent = "No extra checks were needed.";
+              steps.appendChild(none);
             }
             model.textContent = "Model: " + out.model + (out.cached ? " (saved answer)" : "");
           })

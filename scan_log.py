@@ -26,6 +26,7 @@ def ensure_tables():
 
 def record(host, brand, scored, enrichment, sample, origin):
     """Remember one scored website. Newer scans replace older ones."""
+    host = (host or "").strip().lower()
     data = enrichment or {}
     conn = db.connect()
     conn.execute(
@@ -48,6 +49,7 @@ def record(host, brand, scored, enrichment, sample, origin):
 
 def record_skipped(host, brand, note):
     """Remember a name the monitor saw but did not score, such as an official website."""
+    host = (host or "").strip().lower()
     conn = db.connect()
     conn.execute(
         "INSERT OR REPLACE INTO scanned "
@@ -60,6 +62,7 @@ def record_skipped(host, brand, note):
 
 def record_seen_only(host, brand, note):
     """Remember a name the monitor saw but did not score. Never overwrites a scored row."""
+    host = (host or "").strip().lower()
     conn = db.connect()
     conn.execute(
         "INSERT OR IGNORE INTO scanned "

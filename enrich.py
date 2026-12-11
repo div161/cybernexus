@@ -6,11 +6,15 @@ Demo and replay domains are never looked up.
 The VirusTotal key is read from the environment and is never printed.
 """
 
+import concurrent.futures
 import ipaddress
 import json
 import os
 import socket
+import threading
+import time
 from datetime import datetime, timezone
+from urllib.parse import urlsplit
 
 import requests
 from dotenv import load_dotenv
@@ -28,6 +32,13 @@ VT_GAP_SECONDS = 16
 # Filled once, the first time we need the sample list.
 _SAMPLE_DOMAINS = None
 _REPLAY_ROWS = None
+_DNS_EXECUTOR = concurrent.futures.ThreadPoolExecutor(max_workers=4)
+_OPENPHISH_LOCK = threading.Lock()
+_OPENPHISH_CACHE = None  # (urls_set, hosts_set, loaded_at)
+OPENPHISH_URLS = (
+    "https://raw.githubusercontent.com/openphish/public_feed/refs/heads/main/feed.txt",
+    "https://openphish.com/feed.txt",
+)
 
 
 def _timeout(seconds):
@@ -204,11 +215,12 @@ def certificates_query(query, cache_key, timeout):
         if isinstance(data, list):
             return data
     try:
+        crt_timeout = max(8, min(int(timeout), 45))
         response = requests.get(
             "https://crt.sh/",
             params={"q": query, "output": "json"},
             headers={"User-Agent": USER_AGENT},
-            timeout=_timeout(timeout),
+            timeout=crt_timeout,
         )
     except requests.RequestException:
         return None
@@ -294,6 +306,8 @@ def names_from_certificates(rows, limit):
             name = name.strip(".")
             if not name or " " in name or "@" in name or "*" in name:
                 continue
+            if "." not in name or not engine.looks_like_domain(name):
+                continue
             if name in seen:
                 continue
             seen.add(name)
@@ -347,7 +361,8 @@ def fetch_rdap(domain, timeout=12):
     """Registration date and registrar. None means RDAP did not answer."""
     if not domain or is_sample_domain(domain) or engine.is_ip_host(domain):
         return None
-    cache_key = "rdap:" + domain.lower()
+    root = engine.registrable_domain(domain) or domain.lower().strip(".")
+    cache_key = "rdap:" + root
     cached = db.cache_get(cache_key)
     if cached is not None:
         try:
@@ -356,7 +371,7 @@ def fetch_rdap(domain, timeout=12):
             return None
     try:
         response = requests.get(
-            "https://rdap.org/domain/" + domain.lower(),
+            "https://rdap.org/domain/" + root,
             headers={"User-Agent": USER_AGENT, "Accept": "application/rdap+json, application/json"},
             timeout=_timeout(timeout),
         )
@@ -410,17 +425,107 @@ def resolve_ip(domain, timeout=8):
     cached = db.cache_get(cache_key)
     if cached is not None:
         return cached
-    previous = socket.getdefaulttimeout()
     try:
-        socket.setdefaulttimeout(_timeout(timeout))
-        ip_text = socket.gethostbyname(domain.lower())
-    except (socket.gaierror, socket.timeout, OSError, UnicodeError):
+        future = _DNS_EXECUTOR.submit(socket.gethostbyname, domain.lower())
+        ip_text = future.result(timeout=_timeout(timeout))
+    except (concurrent.futures.TimeoutError, socket.gaierror, socket.timeout, OSError, UnicodeError):
         return ""
-    finally:
-        socket.setdefaulttimeout(previous)
     if ip_text:
         db.cache_set(cache_key, ip_text)
     return ip_text or ""
+
+
+def _normalize_openphish_url(raw_url):
+    """Return (normalized_url, normalized_host) for an OpenPhish entry."""
+    text = (raw_url or "").strip()
+    if not text or text.startswith("#"):
+        return "", ""
+    if "://" not in text:
+        text = "http://" + text
+    try:
+        parts = urlsplit(text)
+    except ValueError:
+        return "", ""
+    host = (parts.hostname or "").lower().strip(".")
+    if not host:
+        return "", ""
+    path = (parts.path or "").rstrip("/")
+    norm_url = f"{parts.scheme.lower()}://{host}{path}"
+    if parts.query:
+        norm_url += f"?{parts.query}"
+    return norm_url, host
+
+
+def _parse_openphish_feed(raw_text):
+    """Parse raw OpenPhish feed text into (urls_set, hosts_set)."""
+    urls = set()
+    hosts = set()
+    for line in (raw_text or "").splitlines():
+        norm_url, host = _normalize_openphish_url(line)
+        if not host:
+            continue
+        urls.add(norm_url)
+        hosts.add(host)
+        if host.startswith("www."):
+            hosts.add(host[4:])
+    return urls, hosts
+
+
+def _load_openphish_feed():
+    """Load OpenPhish feed from memory, SQLite cache (12h), or remote feed."""
+    global _OPENPHISH_CACHE
+    now = time.monotonic()
+    if _OPENPHISH_CACHE is not None and (now - _OPENPHISH_CACHE[2]) < 12 * 3600:
+        return _OPENPHISH_CACHE[0], _OPENPHISH_CACHE[1]
+
+    with _OPENPHISH_LOCK:
+        now = time.monotonic()
+        if _OPENPHISH_CACHE is not None and (now - _OPENPHISH_CACHE[2]) < 12 * 3600:
+            return _OPENPHISH_CACHE[0], _OPENPHISH_CACHE[1]
+
+        raw_text = db.cache_get("feed:openphish", max_hours=12)
+        if raw_text is None:
+            for feed_url in OPENPHISH_URLS:
+                try:
+                    response = requests.get(
+                        feed_url,
+                        headers={"User-Agent": USER_AGENT},
+                        timeout=10,
+                    )
+                    if response.status_code == 200 and response.text:
+                        raw_text = response.text
+                        db.cache_set("feed:openphish", raw_text)
+                        break
+                except requests.RequestException:
+                    continue
+        if not raw_text:
+            return set(), set()
+
+        urls, hosts = _parse_openphish_feed(raw_text)
+        _OPENPHISH_CACHE = (urls, hosts, time.monotonic())
+        return urls, hosts
+
+
+def check_openphish(url, host):
+    """True if normalized URL or host appears in the OpenPhish Community Feed."""
+    clean_host = (host or "").lower().strip(".")
+    if not clean_host or is_sample_domain(clean_host) or engine.is_whitelisted(clean_host):
+        return False
+    try:
+        urls, hosts = _load_openphish_feed()
+        if not urls and not hosts:
+            return False
+        if clean_host in hosts:
+            return True
+        if clean_host.startswith("www.") and clean_host[4:] in hosts:
+            return True
+        if url:
+            norm_url, _ = _normalize_openphish_url(url)
+            if norm_url and norm_url in urls:
+                return True
+    except Exception:
+        return False
+    return False
 
 
 def fetch_ip_info(ip_text, timeout=12):

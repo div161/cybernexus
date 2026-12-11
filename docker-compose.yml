@@ -9,6 +9,12 @@ services:
     environment:
       CYBERNEXUS_HOST: "0.0.0.0"
       CYBERNEXUS_DEBUG: "0"
+      TZ: "Asia/Kolkata"
+      PIHOLE_API_URL: "http://pihole:80"
+      PIHOLE_DNS_HOST: "pihole"
+      PIHOLE_DNS_PORT: "53"
+    depends_on:
+      - pihole
     volumes:
       - ./data:/app/data
     restart: unless-stopped
@@ -17,8 +23,8 @@ services:
     image: pihole/pihole:latest
     container_name: pihole
     ports:
-      - "5354:53/tcp"
-      - "5354:53/udp"
+      - "${PIHOLE_DNS_PORT:-53}:53/tcp"
+      - "${PIHOLE_DNS_PORT:-53}:53/udp"
       - "8081:80/tcp"
     environment:
       TZ: "Asia/Kolkata"

@@ -1,0 +1,17 @@
+services:
+  - type: web
+    name: cybernexus
+    env: docker
+    plan: free
+    healthCheckPath: /learn
+    envVars:
+      - key: CYBERNEXUS_DEBUG
+        value: "0"
+      - key: TZ
+        value: Asia/Kolkata
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: VT_API_KEY
+        sync: false
+      - key: CYBERNEXUS_SECRET_KEY
+        generateValue: true

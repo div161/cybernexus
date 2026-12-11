@@ -32,6 +32,8 @@ def identify(query):
         return "upi", upi
     if re.fullmatch(r"[0-9]{4,13}", digits) and verified.find_number(digits):
         return "phone", digits
+    if re.fullmatch(r"(?:1800|1860)[0-9]{4,7}", digits):
+        return "phone", digits
     return "", ""
 
 
@@ -40,7 +42,7 @@ def reports_for(column, value):
     conn = db.connect()
     rows = conn.execute(
         "SELECT scam_type, demo, created_at FROM reports WHERE " + column
-        + " = ? ORDER BY id DESC LIMIT 200",
+        + " = ? ORDER BY demo ASC, id DESC LIMIT 200",
         (value,),
     ).fetchall()
     conn.close()
@@ -83,10 +85,11 @@ def lookup_investigate():
 
 @bp.route("/verified", methods=["GET", "POST"])
 def verified_page():
-    message = ""
     if request.method == "POST":
         ok, message = verified.add_contact(
             request.form.get("name"), request.form.get("number"), request.form.get("source"))
+        return redirect(url_for("lookup.verified_page", message=message))
+    message = request.args.get("message") or ""
     return render_template("verified.html", contacts=verified.all_contacts(), message=message)
 
 

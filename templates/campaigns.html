@@ -26,7 +26,7 @@
         <li>{{ member.domain }}{% if member.brand_label %} — {{ member.brand_label }}{% endif %} — risk {{ member.score }}{% if member.sample %} (demo data){% endif %}</li>
         {% endfor %}
       </ul>
-      <form method="post" class="inline-form">
+      <form method="post" class="action-bar">
         <input type="hidden" name="domains" value="{{ card.members | map(attribute='domain') | join(',') }}">
         <button type="submit" formaction="{{ url_for('campaign_ai.investigate') }}" class="secondary">Investigate this campaign</button>
         <button type="submit" formaction="{{ url_for('campaign_ai.report_pack_page') }}" class="secondary">Prepare report</button>
@@ -39,4 +39,15 @@
   {% else %}
   <p>No campaigns yet. Flagged websites get grouped here when they share a server, a registrar, or a phone number. Press Scan now on the Monitor page, or load the sample data.</p>
   {% endif %}
+  <script>
+    var forms = document.querySelectorAll(".campaign form");
+    for (var i = 0; i < forms.length; i++) {
+      forms[i].addEventListener("submit", function (event) {
+        var btn = event.submitter;
+        if (!btn) { return; }
+        btn.disabled = true;
+        btn.textContent = "Working... (up to a minute)";
+      });
+    }
+  </script>
 {% endblock %}

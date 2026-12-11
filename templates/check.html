@@ -89,16 +89,25 @@
 
     {% set phone = result.phones[0] if result.phones else '' %}
     {% set upi = result.upis[0] if result.upis else '' %}
-    <p>
-      <a class="button secondary" href="{{ url_for('report', message=message, link=result.url, phone=phone, upi=upi, scam_type=result.scam_type) }}">Report this scam</a>
-    </p>
+    <form method="post" action="{{ url_for('report') }}" class="inline-form">
+      <input type="hidden" name="prefill" value="1">
+      <input type="hidden" name="message" value="{{ message }}">
+      <input type="hidden" name="link" value="{{ result.url }}">
+      <input type="hidden" name="phone" value="{{ phone }}">
+      <input type="hidden" name="upi" value="{{ upi }}">
+      <input type="hidden" name="scam_type" value="{{ result.scam_type }}">
+      <button type="submit" class="secondary">Report this scam</button>
+    </form>
+    <p class="small"><a href="{{ url_for('learn') }}#help-me">Already clicked or paid? See emergency steps.</a></p>
     <div id="investigation" class="investigation" data-auto="{{ 'yes' if result.score >= 15 else 'no' }}">
       <h2>Second opinion from the investigator</h2>
       <p id="inv-status" class="muted small"></p>
       <button type="button" id="inv-button" class="secondary">Investigate further</button>
       <div id="inv-answer" class="agent-answer" hidden></div>
-      <h3>Investigation steps</h3>
-      <ol id="inv-steps" class="steps"></ol>
+      <div id="inv-steps-wrap" hidden>
+        <h3>Investigation steps</h3>
+        <ol id="inv-steps" class="steps"></ol>
+      </div>
       <p id="inv-model" class="muted small"></p>
     </div>
   </section>
@@ -110,6 +119,7 @@
       var button = document.getElementById("inv-button");
       var status = document.getElementById("inv-status");
       var answer = document.getElementById("inv-answer");
+      var stepsWrap = document.getElementById("inv-steps-wrap");
       var steps = document.getElementById("inv-steps");
       var model = document.getElementById("inv-model");
       var running = false;
@@ -134,6 +144,7 @@
             status.textContent = "An AI assistant checked this using our tools. The rule-based result above is the main result, and AI can make mistakes.";
             answer.textContent = out.answer;
             answer.hidden = false;
+            stepsWrap.hidden = false;
             steps.innerHTML = "";
             var trace = out.trace || [];
             for (var i = 0; i < trace.length; i++) {

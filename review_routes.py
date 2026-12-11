@@ -1,8 +1,11 @@
-from flask import Blueprint, Response, redirect, render_template, request, url_for
+import re
+
+from flask import Blueprint, Response, jsonify, redirect, render_template, request, url_for
 
 import agent_review as ar
 import db 
 import community
+import pihole_client
 
 bp = Blueprint("review", __name__)
 
@@ -14,6 +17,7 @@ def review_page():
         pending=ar.pending_proposals(),
         decided=ar.recent_decided(),
         blocklist=ar.blocklist_rows(),
+        pihole=pihole_client.status(),
         notice=request.args.get("notice") or "",
     )
 
@@ -38,8 +42,10 @@ def review_decide():
     decision = request.form.get("decision")
     if decision not in ("approve", "approve_report", "reject") or not ids:
         return redirect(url_for("review.review_page", notice="Pick at least one row first."))
-    approved, rejected, reported = ar.decide(ids, decision)
+    approved, rejected, reported, synced = ar.decide(ids, decision)
     note = str(approved) + " approved, " + str(rejected) + " rejected."
+    if synced:
+        note += " " + str(synced) + " synced to Pi-hole."
     if reported:
         note += " " + str(reported) + " added to community reports."
     return redirect(url_for("review.review_page", notice=note))
@@ -48,9 +54,45 @@ def review_decide():
 @bp.route("/monitor/blocklist/remove", methods=["POST"])
 def blocklist_remove():
     domain = (request.form.get("domain") or "").strip().lower()
-    if domain:
-        ar.remove_from_blocklist(domain)
-    return redirect(url_for("review.review_page", notice="Removed from the blocklist."))
+    if not domain:
+        return redirect(url_for("review.review_page", notice="Pick a website to remove."))
+    exists = any(r["domain"] == domain for r in ar.blocklist_rows())
+    if not exists:
+        return redirect(url_for("review.review_page", notice=f"{domain} was not on the blocklist."))
+    removed_pihole = ar.remove_from_blocklist(domain)
+    note = f"Removed {domain} from the blocklist."
+    if removed_pihole:
+        note += " Also removed from Pi-hole."
+    return redirect(url_for("review.review_page", notice=note))
+
+
+@bp.route("/monitor/pihole/sync", methods=["POST"])
+def pihole_sync():
+    selected = request.form.getlist("sync_domains")
+    out = ar.sync_blocklist_to_pihole(selected)
+    if out.get("ok"):
+        note = f"Synced {out['synced']} website(s) to Pi-hole."
+        if out.get("failed"):
+            note += f" {out['failed']} skipped or failed."
+    else:
+        note = f"Could not sync to Pi-hole: {out.get('error', 'unreachable')}."
+    return redirect(url_for("review.review_page", notice=note))
+
+
+@bp.route("/monitor/blocklist/manual", methods=["POST"])
+def blocklist_manual():
+    domain = request.form.get("domain") or ""
+    reason = (request.form.get("reason") or "").strip() or "Manually approved for blocking"
+    _ok, message = ar.manual_block(domain, reason)
+    return redirect(url_for("review.review_page", notice=message))
+
+
+@bp.route("/monitor/blocklist/test", methods=["POST"])
+def blocklist_test():
+    domain = (request.form.get("domain") or "").strip().lower().strip(".")
+    if not re.fullmatch(r"[a-z0-9.-]{3,120}", domain):
+        return jsonify({"reachable": False, "blocked": False, "ips": [], "label": "Invalid domain name"})
+    return jsonify(pihole_client.test_dns_block(domain))
 
 
 @bp.route("/blocklist.txt")

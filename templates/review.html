@@ -2,12 +2,45 @@
 {% block title %}Review queue — CyberNexus{% endblock %}
 {% block wide %}wide{% endblock %}
 {% block content %}
-  <h1>Review queue</h1>
+  <div class="page-header">
+    <h1>Review queue</h1>
+    <div class="action-bar">
+      <a class="button secondary" href="{{ url_for('monitor') }}">Back to Monitor</a>
+      <a class="button secondary" href="{{ url_for('review.audit_page') }}">Audit log</a>
+      <a class="button secondary" href="{{ url_for('review.community_page') }}">Community reports</a>
+    </div>
+  </div>
   <p>The agent looks at flagged websites and recommends what to do. It only recommends. Nothing is blocked until you approve it here.</p>
   {% if notice %}<p class="banner">{{ notice }}</p>{% endif %}
-  <p><a class="button secondary" href="{{ url_for('monitor') }}">Back to Monitor</a></p>
-  <p><a href="{{ url_for('review.audit_page') }}">Open the audit log</a></p>
-  <p><a href="{{ url_for('review.community_page') }}">Open community reports</a></p>
+
+  <section class="panel">
+    <h2>Pi-hole live blocking</h2>
+    {% if pihole.connected %}
+      <p>
+        <span class="status-pill status-ok">{% if pihole.blocking %}Connected — blocking active{% else %}Connected — blocking paused{% endif %}</span>
+      </p>
+      <p class="small muted">Domains on Pi-hole blocklists: {{ pihole.domains_blocked }} · Queries blocked: {{ pihole.queries_blocked }}</p>
+      {% if blocklist %}
+      <form method="post" action="{{ url_for('review.pihole_sync') }}">
+        <details>
+          <summary>Choose websites to sync ({{ blocklist | length }})</summary>
+          <div class="action-bar">
+            <button type="button" class="secondary" id="sync-toggle">Clear</button>
+            <button type="submit" class="secondary">Sync selected to Pi-hole</button>
+          </div>
+          <div class="sync-grid">
+            {% for b in blocklist %}
+            <label class="sync-item"><input type="checkbox" class="sync-box" name="sync_domains" value="{{ b.domain }}" checked> {{ b.domain }}</label>
+            {% endfor %}
+          </div>
+        </details>
+      </form>
+      {% endif %}
+      <p class="small muted">Approving or removing a website here updates Pi-hole right away.</p>
+    {% else %}
+      <p><span class="status-pill status-off">Offline</span> <span class="muted">{{ pihole.message }}. Approved websites are still saved here and served at /blocklist.txt.</span></p>
+    {% endif %}
+  </section>
 
   <h2>Waiting for your decision</h2>
   {% if pending %}
@@ -63,12 +96,16 @@
           <td>{{ b.domain }}{% if b.source == 'demo' %}<div class="small muted">Demo data</div>{% endif %}</td>
           <td>{{ b.reason }}</td>
           <td>{{ b.score }}</td>
-          <td>{{ b.approved_at }}</td>
+          <td>{{ (b.approved_at or '')[:19] | replace('T', ' ') }}</td>
           <td>
-            <form method="post" action="{{ url_for('review.blocklist_remove') }}">
-              <input type="hidden" name="domain" value="{{ b.domain }}">
-              <button type="submit" class="secondary">Remove</button>
-            </form>
+            <div class="table-actions">
+              <button type="button" class="secondary test-block" data-domain="{{ b.domain }}">Test block</button>
+              <form method="post" action="{{ url_for('review.blocklist_remove') }}">
+                <input type="hidden" name="domain" value="{{ b.domain }}">
+                <button type="submit" class="secondary">Remove</button>
+              </form>
+              <span class="small muted test-result"></span>
+            </div>
           </td>
         </tr>
         {% endfor %}
@@ -85,6 +122,16 @@
   </p>
   <p class="small muted">Demo entries are sample data. They stay out of the real file unless you ask for them.</p>
 
+  <details>
+    <summary>Block a website manually (for live testing)</summary>
+    <form method="post" action="{{ url_for('review.blocklist_manual') }}" class="panel">
+      <div class="inline-form">
+        <input name="domain" type="text" placeholder="example.org" autocomplete="off" required>
+        <button type="submit">Approve and block</button>
+      </div>
+    </form>
+  </details>
+
   {% if decided %}
   <h2>Recent decisions</h2>
   <ul>
@@ -99,7 +146,37 @@
     if (all) {
       all.addEventListener("click", function () {
         var boxes = document.querySelectorAll(".pick");
-        for (var i = 0; i < boxes.length; i++) { boxes[i].checked = true; }
+        var checkAll = all.textContent.trim() === "Select all";
+        for (var i = 0; i < boxes.length; i++) { boxes[i].checked = checkAll; }
+        all.textContent = checkAll ? "Clear selection" : "Select all";
+      });
+    }
+    var syncToggle = document.getElementById("sync-toggle");
+    if (syncToggle) {
+      syncToggle.addEventListener("click", function () {
+        var boxes = document.querySelectorAll(".sync-box");
+        var checkAll = syncToggle.textContent.trim() === "Select all";
+        for (var i = 0; i < boxes.length; i++) { boxes[i].checked = checkAll; }
+        syncToggle.textContent = checkAll ? "Clear" : "Select all";
+      });
+    }
+    var testButtons = document.querySelectorAll(".test-block");
+    for (var i = 0; i < testButtons.length; i++) {
+      testButtons[i].addEventListener("click", function () {
+        var btn = this;
+        var out = btn.parentElement.querySelector(".test-result");
+        btn.disabled = true;
+        out.textContent = "Testing...";
+        var data = new FormData();
+        data.append("domain", btn.getAttribute("data-domain"));
+        fetch("{{ url_for('review.blocklist_test') }}", { method: "POST", body: data })
+          .then(function (r) {
+            if (!r.ok) { throw new Error("HTTP " + r.status); }
+            return r.json();
+          })
+          .then(function (res) { out.textContent = res.label || "Done"; })
+          .catch(function () { out.textContent = "Could not test"; })
+          .finally(function () { btn.disabled = false; });
       });
     }
   </script>

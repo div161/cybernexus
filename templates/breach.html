@@ -1,12 +1,19 @@
 {% extends "base.html" %}
 {% block title %}Password check — CyberNexus{% endblock %}
 {% block content %}
-  <h1>Has your password been in a data breach?</h1>
+  <div class="page-header">
+    <h1>Has your password been in a data breach?</h1>
+    <div class="action-bar">
+      <a class="button secondary" href="{{ url_for('lookup.lookup_page') }}">Back to Look up</a>
+    </div>
+  </div>
   <p>Type a password you use. Your browser makes a scrambled version of it and sends only the first 5 characters of that to a breach database. The password itself never leaves your device, and CyberNexus never sees or saves it.</p>
 
-  <label for="pw">Password to check</label>
-  <input id="pw" type="password" autocomplete="off" maxlength="100">
-  <div class="actions"><button type="button" id="check-pw">Check it</button></div>
+  <form id="pw-form">
+    <label for="pw">Password to check</label>
+    <input id="pw" type="password" autocomplete="off" maxlength="100">
+    <div class="action-bar"><button type="submit" id="check-pw">Check it</button></div>
+  </form>
   <p id="pw-result" class="muted"></p>
 
   <h2>What to do if it was found</h2>
@@ -18,6 +25,7 @@
   <p class="small muted">Not found does not mean strong. It only means it was not in the breach data we can check. Data comes from the Pwned Passwords service.</p>
 
   <script>
+    var form = document.getElementById("pw-form");
     var button = document.getElementById("check-pw");
     var box = document.getElementById("pw");
     var out = document.getElementById("pw-result");
@@ -30,13 +38,15 @@
       }).join("").toUpperCase();
     }
 
-    button.addEventListener("click", async function () {
+    form.addEventListener("submit", async function (event) {
+      event.preventDefault();
       var pw = box.value;
       if (!pw) { out.textContent = "Type a password first."; return; }
       if (!window.crypto || !crypto.subtle) {
         out.textContent = "Your browser blocks this check on this address. Open the app at http://localhost:5001 and try again.";
         return;
       }
+      button.disabled = true;
       out.textContent = "Checking...";
       try {
         var hash = await sha1Hex(pw);
@@ -59,6 +69,8 @@
         }
       } catch (e) {
         out.textContent = "Something went wrong. Try again.";
+      } finally {
+        button.disabled = false;
       }
     });
   </script>

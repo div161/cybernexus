@@ -15,7 +15,9 @@ CACHE_HOURS = 24
 def connect():
     """Open the database file and return rows as dictionaries."""
     os.makedirs(DATA_DIR, exist_ok=True)
-    conn = sqlite3.connect(DB_PATH)
+    conn = sqlite3.connect(DB_PATH, timeout=15)
+    conn.execute("PRAGMA journal_mode=WAL;")
+    conn.execute("PRAGMA busy_timeout=15000;")
     conn.row_factory = sqlite3.Row
     return conn
 
@@ -100,8 +102,8 @@ def _now():
     return datetime.now().astimezone().isoformat(timespec="seconds")
 
 
-def cache_get(key):
-    """Return a cached response if it is still younger than 24 hours."""
+def cache_get(key, max_hours=CACHE_HOURS):
+    """Return a cached response if it is still younger than max_hours."""
     conn = connect()
     row = conn.execute("SELECT value, fetched_at FROM cache WHERE key = ?", (key,)).fetchone()
     conn.close()
@@ -114,7 +116,7 @@ def cache_get(key):
     if fetched.tzinfo is None:
         fetched = fetched.replace(tzinfo=timezone.utc)
     age = datetime.now(timezone.utc) - fetched.astimezone(timezone.utc)
-    if age > timedelta(hours=CACHE_HOURS):
+    if age > timedelta(hours=max_hours):
         return None
     return row["value"]
 
@@ -156,6 +158,18 @@ def meta_set(key, value):
     )
     conn.commit()
     conn.close()
+
+
+def bump_version(key):
+    """Increment an integer version counter in meta and return the new string value."""
+    current = meta_get(key, "0")
+    try:
+        nxt = int(current) + 1
+    except (TypeError, ValueError):
+        nxt = 1
+    val = str(nxt)
+    meta_set(key, val)
+    return val
 
 
 def get_watchlist():
@@ -229,18 +243,20 @@ def upsert_flagged(row):
     """Insert or refresh a flagged website. A reviewer's status is kept."""
     conn = connect()
     existing = conn.execute(
-        "SELECT status, first_seen, origin FROM flagged WHERE domain = ?",
+        "SELECT status, first_seen, origin, sample FROM flagged WHERE domain = ?",
         (row["domain"].lower(),),
     ).fetchone()
     status = row.get("status") or "new"
     first_seen = row.get("first_seen") or _now()
     origin = row.get("origin") or "live"
+    sample = 1 if row.get("sample") else 0
     if existing is not None:
         status = existing["status"]
         first_seen = existing["first_seen"]
         # A live scan should not wipe the "this came from the sample file" mark.
         if existing["origin"] in ("replay", "demo-seed") and origin == "live":
             origin = existing["origin"]
+            sample = existing["sample"]
     conn.execute(
         """
         INSERT INTO flagged (
@@ -284,7 +300,7 @@ def upsert_flagged(row):
             row.get("vt_result") or "",
             row.get("ip") or "",
             row.get("scam_type") or "other",
-            1 if row.get("sample") else 0,
+            sample,
             origin,
             first_seen,
             _now(),
@@ -371,6 +387,7 @@ def add_report(domain, phone, upi, scam_type, masked_message, demo, batch):
     report_id = cursor.lastrowid
     conn.commit()
     conn.close()
+    bump_version("reports_version")
     return report_id
 
 
@@ -397,6 +414,7 @@ def clear_demo_data():
     conn.execute("DELETE FROM flagged WHERE origin = 'demo-seed'")
     conn.commit()
     conn.close()
+    bump_version("reports_version")
 
 
 def demo_data_present():

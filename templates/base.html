@@ -14,6 +14,7 @@
       <nav class="nav">
         <a href="{{ url_for('check') }}" {% if endpoint == 'check' %}class="current"{% endif %}>Check</a>
         <a href="{{ url_for('monitor') }}" {% if endpoint == 'monitor' %}class="current"{% endif %}>Monitor</a>
+        <a href="{{ url_for('review.review_page') }}" {% if endpoint in ('review.review_page', 'review.audit_page', 'review.community_page') %}class="current"{% endif %}>Review &amp; Block</a>
         <a href="{{ url_for('dashboard') }}" {% if endpoint == 'dashboard' %}class="current"{% endif %}>Dashboard</a>
         <a href="{{ url_for('campaigns') }}" {% if endpoint == 'campaigns' %}class="current"{% endif %}>Campaigns</a>
         <a href="{{ url_for('report') }}" {% if endpoint == 'report' %}class="current"{% endif %}>Report a scam</a>
@@ -23,7 +24,9 @@
     </div>
   </header>
   <main class="wrap {% block wide %}{% endblock %}">
-    {% block content %}{% endblock %}
+    <div class="page-body">
+      {% block content %}{% endblock %}
+    </div>
     <footer class="footer">
       <h2>Where our information comes from</h2>
       <ul>
@@ -31,6 +34,7 @@
         <li><a href="https://rdap.org">RDAP via rdap.org</a>, for when a domain was registered</li>
         <li><a href="http://ip-api.com">ip-api.com</a>, for where a site is hosted</li>
         <li><a href="https://www.virustotal.com">VirusTotal</a>, for how many security tools have marked a site</li>
+        <li><a href="https://openphish.com">OpenPhish</a>, for the public community phishing feed</li>
         <li><a href="https://www.cert-in.org.in">CERT-In</a>, for public advisories</li>
         <li>To report a cyber crime: call 1930, or use <a href="https://cybercrime.gov.in">cybercrime.gov.in</a></li>
       </ul>
